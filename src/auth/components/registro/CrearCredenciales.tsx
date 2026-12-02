@@ -12,11 +12,13 @@ import {
 } from 'lucide-react'
 
 interface CrearCredencialesProps {
-  onCrearCuenta: (contrasena: string) => void | Promise<void>
+  totalPasos: number
+  onCrearCuenta: (contrasena: string, confirmacion: string) => void | Promise<void>
   onVolver: () => void
 }
 
 function CrearCredenciales({
+  totalPasos,
   onCrearCuenta,
   onVolver,
 }: CrearCredencialesProps) {
@@ -30,6 +32,7 @@ function CrearCredenciales({
   const [error, setError] = useState('')
   const [enviando, setEnviando] = useState(false)
 
+  const ultimoPaso = totalPasos === 3
   const tieneLongitud = contrasena.length >= 8
   const tieneMayuscula = /[A-Z]/.test(contrasena)
   const tieneMinuscula = /[a-z]/.test(contrasena)
@@ -45,6 +48,7 @@ function CrearCredenciales({
     event: FormEvent<HTMLFormElement>
   ) => {
     event.preventDefault()
+    if (enviando) return
     setError('')
 
     if (!contrasena || !confirmarContrasena) {
@@ -67,12 +71,12 @@ function CrearCredenciales({
     setEnviando(true)
 
     try {
-      await onCrearCuenta(contrasena)
+      await onCrearCuenta(contrasena, confirmarContrasena)
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
-          : 'No se pudo iniciar el registro.'
+          : 'No se pudo completar el registro.'
       )
     } finally {
       setEnviando(false)
@@ -87,7 +91,7 @@ function CrearCredenciales({
         </div>
 
         <div>
-          <span>Paso 3 de 4</span>
+          <span>Paso 3 de {totalPasos}</span>
           <p>Seguridad de la cuenta</p>
         </div>
       </div>
@@ -96,8 +100,9 @@ function CrearCredenciales({
         <h1>Crea tu contraseña</h1>
 
         <p>
-          Protege tu cuenta MiDoc. Después te
-          enviaremos un enlace para confirmar tu correo.
+          {ultimoPaso
+            ? 'Escribe la misma contraseña en ambos campos para guardar tu cuenta.'
+            : 'Protege tu cuenta MiDoc. Después recibirás un enlace para confirmar tu correo.'}
         </p>
       </div>
 
@@ -251,7 +256,7 @@ function CrearCredenciales({
           >
             {enviando
               ? 'Enviando confirmación...'
-              : 'Continuar'}
+              : ultimoPaso ? 'Crear cuenta' : 'Continuar'}
             <ArrowRight size={19} />
           </button>
         </div>

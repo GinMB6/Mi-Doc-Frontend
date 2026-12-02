@@ -11,6 +11,7 @@ import type {
 } from '../../../types/registro'
 
 interface ValidarDniProps {
+  totalPasos: number
   onDniValidado: (
     dni: string,
     resultado: ValidarDniResponse
@@ -18,6 +19,7 @@ interface ValidarDniProps {
 }
 
 function ValidarDni({
+  totalPasos,
   onDniValidado,
 }: ValidarDniProps) {
   const [dni, setDni] = useState('')
@@ -62,7 +64,7 @@ function ValidarDni({
         </div>
 
         <div>
-          <span>Paso 1 de 4</span>
+          <span>Paso 1 de {totalPasos}</span>
           <p>Identificación</p>
         </div>
       </div>

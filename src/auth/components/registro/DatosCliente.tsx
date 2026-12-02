@@ -14,21 +14,24 @@ import type {
 
 interface DatosClienteProps {
   dni: string
+  totalPasos: number
+  datosGuardados?: DatosClienteRegistro | null
   onContinuar: (datos: DatosClienteRegistro) => void
   onVolver: () => void
 }
 
 function DatosCliente({
   dni,
+  totalPasos,
+  datosGuardados,
   onContinuar,
   onVolver,
 }: DatosClienteProps) {
-  const [nombres, setNombres] = useState('')
-  const [apellidos, setApellidos] = useState('')
-  const [telefono, setTelefono] = useState('')
-  const [correo, setCorreo] = useState('')
-  const [fechaNacimiento, setFechaNacimiento] =
-    useState('')
+  const [nombres, setNombres] = useState(datosGuardados?.nombres ?? '')
+  const [apellidos, setApellidos] = useState(datosGuardados?.apellidos ?? '')
+  const [telefono, setTelefono] = useState(datosGuardados?.telefono ?? '')
+  const [correo, setCorreo] = useState(datosGuardados?.correo ?? '')
+  const [fechaNacimiento, setFechaNacimiento] = useState(datosGuardados?.fechaNacimiento ?? '')
 
   const [error, setError] = useState('')
 
@@ -86,7 +89,7 @@ function DatosCliente({
         </div>
 
         <div>
-          <span>Paso 2 de 4</span>
+          <span>Paso 2 de {totalPasos}</span>
           <p>Datos personales</p>
         </div>
       </div>

@@ -1,101 +1,75 @@
-
 import type {
+  ConfiguracionRegistro,
   CrearCuentaRequest,
   CrearCuentaResponse,
-  EnviarCodigoRequest,
-  EnviarCodigoResponse,
+  DatosClienteRegistro,
+  IniciarRegistroRequest,
+  IniciarRegistroResponse,
   ValidarDniRequest,
   ValidarDniResponse,
-  VerificarCodigoRequest,
-  VerificarCodigoResponse,
 } from '../types/registro'
 
-const API_URL =
-  import.meta.env.VITE_API_URL ?? 'http://localhost:5000'
+const urlApi = (import.meta.env.VITE_API_URL ?? 'http://localhost:5000').replace(/\/+$/, '')
+const claveRegistro = 'midoc_registro_pendiente'
+const duracionRegistro = 30 * 60 * 1000
 
-async function procesarRespuesta<T>(
-  respuesta: Response
-): Promise<T> {
-  const resultado = await respuesta.json().catch(() => ({}))
-
-  if (!respuesta.ok) {
-    throw new Error(
-      resultado.error ||
-      resultado.mensaje ||
-      'Ocurrió un error al comunicarse con MiDoc.'
-    )
+async function solicitar<T>(ruta: string, opciones: RequestInit): Promise<T> {
+  const respuesta = await fetch(`${urlApi}/api/auth/registro/${ruta}`, opciones)
+  const resultado = await respuesta.json().catch(() => null)
+  if (!respuesta.ok || !resultado) {
+    throw new Error(resultado?.error || resultado?.mensaje || 'No se pudo completar la solicitud en MiDoc.')
   }
-
   return resultado as T
 }
 
-async function post<T>(
-  ruta: string,
-  datos: unknown
-): Promise<T> {
-  const respuesta = await fetch(`${API_URL}${ruta}`, {
+function enviar<T>(ruta: string, datos: unknown) {
+  return solicitar<T>(ruta, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(datos),
   })
-
-  return procesarRespuesta<T>(respuesta)
 }
 
-// ==========================================
-// VALIDAR DNI
-// ==========================================
-
-export async function validarDniRegistro(
-  datos: ValidarDniRequest
-): Promise<ValidarDniResponse> {
-  return post<ValidarDniResponse>(
-    '/api/auth/registro/validar-dni',
-    datos
-  )
+export function consultarConfiguracionRegistro(signal: AbortSignal) {
+  return solicitar<ConfiguracionRegistro>('configuracion', { signal })
 }
 
-// ==========================================
-// INICIAR REGISTRO EN SUPABASE AUTH
-// ==========================================
-
-export async function enviarCodigoVerificacion(
-  datos: EnviarCodigoRequest
-): Promise<EnviarCodigoResponse> {
-  return post<EnviarCodigoResponse>(
-    '/api/auth/registro/enviar-codigo',
-    datos
-  )
+export function validarDniRegistro(datos: ValidarDniRequest) {
+  return enviar<ValidarDniResponse>('validar-dni', datos)
 }
 
-// ==========================================
-// VERIFICAR CORREO
-// ==========================================
-
-// Esta ruta permanece disponible por compatibilidad.
-// El nuevo flujo confirmará el correo mediante
-// el enlace enviado por Supabase.
-
-export async function verificarCodigoRegistro(
-  datos: VerificarCodigoRequest
-): Promise<VerificarCodigoResponse> {
-  return post<VerificarCodigoResponse>(
-    '/api/auth/registro/verificar-codigo',
-    datos
-  )
+export function iniciarRegistro(datos: IniciarRegistroRequest) {
+  return enviar<IniciarRegistroResponse>('enviar-codigo', datos)
 }
 
-// ==========================================
-// CREAR PERFIL DEL CLIENTE
-// ==========================================
+export function crearCuentaRegistro(datos: CrearCuentaRequest) {
+  return enviar<CrearCuentaResponse>('crear-cuenta', datos)
+}
 
-export async function crearCuentaRegistro(
-  datos: CrearCuentaRequest
-): Promise<CrearCuentaResponse> {
-  return post<CrearCuentaResponse>(
-    '/api/auth/registro/crear-cuenta',
-    datos
-  )
+export function guardarRegistro(datos: DatosClienteRegistro, confirmacionEnviada = false) {
+  localStorage.setItem(claveRegistro, JSON.stringify({
+    datos,
+    vence: Date.now() + duracionRegistro,
+    confirmacionEnviada,
+  }))
+}
+
+export function quitarRegistro() {
+  localStorage.removeItem(claveRegistro)
+}
+
+export function leerRegistro(): { datos: DatosClienteRegistro, confirmacionEnviada: boolean } | null {
+  try {
+    const guardado = localStorage.getItem(claveRegistro)
+    if (!guardado) return null
+
+    const { datos, vence, confirmacionEnviada } = JSON.parse(guardado)
+    if (datos?.dni && datos?.correo && Number.isFinite(vence) && vence > Date.now()) {
+      return { datos, confirmacionEnviada: confirmacionEnviada === true }
+    }
+    quitarRegistro()
+  } catch {
+    // El registro se puede iniciar nuevamente si el almacenamiento local falla.
+  }
+  return null
 }

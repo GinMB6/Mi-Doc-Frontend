@@ -1,9 +1,3 @@
-
-export type EstadoRegistro =
-  | 'CUENTA_ACTIVA'
-  | 'CLIENTE_PREEXISTENTE'
-  | 'CLIENTE_NUEVO'
-
 export interface ValidarDniRequest {
   dni: string
 }
@@ -21,28 +15,27 @@ export interface DatosClienteRegistro {
   fechaNacimiento: string
 }
 
-export interface EnviarCodigoRequest {
-  correo: string
+export interface ConfiguracionRegistro {
+  requiereConfirmacion: boolean
+}
+
+export interface IniciarRegistroRequest {
+  datosCliente: DatosClienteRegistro
   contrasena: string
+  confirmacionContrasena: string
 }
 
-export interface EnviarCodigoResponse {
+export interface IniciarRegistroResponse {
+  creado?: boolean
   mensaje: string
 }
 
-export interface VerificarCodigoRequest {
-  correo: string
-  codigo: string
-}
+type ConfirmacionRegistro =
+  | { accessToken: string }
+  | { tokenConfirmacion: string }
+  | { contrasena: string }
 
-export interface VerificarCodigoResponse {
-  verificado: boolean
-  mensaje: string
-  accessToken: string
-}
-
-export interface CrearCuentaRequest {
-  accessToken: string
+export type CrearCuentaRequest = ConfirmacionRegistro & {
   datosCliente: DatosClienteRegistro
 }
 
