@@ -1,4 +1,5 @@
 import type { ResultadoCita } from '../types/doctor'
+import { obtenerSesionMiDoc } from './sesionMiDoc'
 
 const urlApi = (import.meta.env.VITE_API_URL ?? 'http://localhost:5000').replace(/\/+$/, '')
 
@@ -12,12 +13,14 @@ export class ErrorDoctor extends Error {
 }
 
 async function solicitarDoctor<T>(ruta: string, opciones?: RequestInit): Promise<T> {
+  const token = obtenerSesionMiDoc()?.accessToken
   const respuesta = await fetch(`${urlApi}/api/doctores${ruta}`, {
     ...opciones,
     credentials: 'include',
     cache: 'no-store',
     headers: {
       Accept: 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...opciones?.headers,
     },
   })

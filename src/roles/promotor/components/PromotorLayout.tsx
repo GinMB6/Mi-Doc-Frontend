@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react'
 import { NavLink, useNavigate } from 'react-router-dom'
+import { limpiarSesionMiDoc } from '../../../services/sesionMiDoc'
 
 import '../styles/PromotorLayout.css'
 
@@ -21,6 +22,10 @@ type PromotorLayoutProps = {
 
 function PromotorLayout({ children }: PromotorLayoutProps) {
   const navigate = useNavigate()
+  const cerrarSesion = () => {
+    limpiarSesionMiDoc()
+    navigate('/login', { replace: true })
+  }
   const [menuAbierto, setMenuAbierto] = useState(false)
 
   const cerrarMenu = () => setMenuAbierto(false)
@@ -118,7 +123,7 @@ function PromotorLayout({ children }: PromotorLayoutProps) {
             </div>
           </div>
 
-          <button type="button" onClick={() => navigate('/login')}>
+          <button type="button" onClick={cerrarSesion}>
             <LogOut size={17} />
             Cerrar sesión
           </button>

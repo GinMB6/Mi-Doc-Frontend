@@ -7,6 +7,7 @@ import {
 } from 'react-router-dom'
 
 import type { ReactNode } from 'react'
+import { nombresPerfiles, obtenerPerfilMiDoc, obtenerSesionMiDoc, type Rol } from '../services/sesionMiDoc'
 
 import LoginPage from '../auth/pages/LoginPage'
 import RegistroPage from '../auth/pages/RegistroPage'
@@ -36,45 +37,6 @@ import AdministradorInicioPage from '../roles/administrador/pages/AdministradorI
 import AdministradorUsuariosPage from '../roles/administrador/pages/AdministradorUsuariosPage'
 import AdministradorHistorialPage from '../roles/administrador/pages/AdministradorHistorialPage'
 
-type Rol =
-  | 'ADMINISTRADOR'
-  | 'DOCTOR'
-  | 'RECEPCION'
-  | 'PROMOTOR_BCP'
-  | 'CLIENTE'
-
-interface SesionMiDoc {
-  accessToken: string
-  usuario: {
-    rol: Rol
-    perfiles: Rol[]
-  }
-}
-
-function obtenerSesion(): SesionMiDoc | null {
-  try {
-    const guardado = sessionStorage.getItem('midoc_auth')
-
-    if (!guardado) {
-      return null
-    }
-
-    const sesion = JSON.parse(guardado) as SesionMiDoc
-
-    if (
-      !sesion.accessToken ||
-      !sesion.usuario ||
-      !Array.isArray(sesion.usuario.perfiles)
-    ) {
-      return null
-    }
-
-    return sesion
-  } catch {
-    return null
-  }
-}
-
 function RutaProtegida({
   perfil,
   children,
@@ -82,29 +44,8 @@ function RutaProtegida({
   perfil: Rol
   children: ReactNode
 }) {
-  const sesion = obtenerSesion()
-
-  if (!sesion) {
-    return <Navigate to="/login" replace />
-  }
-
-  if (!sesion.usuario.perfiles.includes(perfil)) {
-    return <Navigate to="/login" replace />
-  }
-
-  const nombresPerfiles: Record<Rol, string> = {
-    ADMINISTRADOR: 'Administrador',
-    DOCTOR: 'Doctor',
-    RECEPCION: 'Recepción',
-    PROMOTOR_BCP: 'Promotor BCP',
-    CLIENTE: 'Cliente',
-  }
-
-  const perfilActivo = sessionStorage.getItem(
-    'midoc_perfil_activo'
-  )
-
-  if (perfilActivo !== nombresPerfiles[perfil]) {
+  const sesion = obtenerSesionMiDoc()
+  if (!sesion?.usuario.perfiles.includes(perfil) || obtenerPerfilMiDoc() !== nombresPerfiles[perfil]) {
     return <Navigate to="/login" replace />
   }
 

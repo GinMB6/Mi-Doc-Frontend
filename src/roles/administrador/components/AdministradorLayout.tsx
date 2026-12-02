@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react'
 import { NavLink, useNavigate } from 'react-router-dom'
+import { limpiarSesionMiDoc } from '../../../services/sesionMiDoc'
 import '../styles/AdministradorLayout.css'
 
 interface AdministradorLayoutProps {
@@ -25,9 +26,8 @@ function AdministradorLayout({ children }: AdministradorLayoutProps) {
   }
 
   const cerrarSesion = () => {
-    // TODO BACKEND:
-    // Aquí se cerrará la sesión real cuando conectemos autenticación.
-    navigate('/login')
+    limpiarSesionMiDoc()
+    navigate('/login', { replace: true })
   }
 
   return (

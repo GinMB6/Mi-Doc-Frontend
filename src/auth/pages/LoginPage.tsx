@@ -14,43 +14,16 @@ import {
   UserRound,
 } from 'lucide-react'
 
+import {
+  elegirPerfilMiDoc,
+  guardarSesionMiDoc,
+  limpiarSesionMiDoc,
+  nombresPerfiles,
+  obtenerSesionMiDoc,
+  type Perfil,
+  type SesionMiDoc,
+} from '../../services/sesionMiDoc'
 import '../styles/LoginPage.css'
-
-type Rol =
-  | 'ADMINISTRADOR'
-  | 'DOCTOR'
-  | 'RECEPCION'
-  | 'PROMOTOR_BCP'
-  | 'CLIENTE'
-
-type Perfil =
-  | 'Administrador'
-  | 'Doctor'
-  | 'Recepción'
-  | 'Promotor BCP'
-  | 'Cliente'
-
-interface RespuestaLogin {
-  mensaje: string
-  accessToken: string
-  refreshToken: string
-  usuario: {
-    idUsuario: number
-    dni: string
-    nombres: string
-    apellidos: string
-    rol: Rol
-    perfiles: Rol[]
-  }
-}
-
-const nombresPerfiles: Record<Rol, Perfil> = {
-  ADMINISTRADOR: 'Administrador',
-  DOCTOR: 'Doctor',
-  RECEPCION: 'Recepción',
-  PROMOTOR_BCP: 'Promotor BCP',
-  CLIENTE: 'Cliente',
-}
 
 const rutasPorPerfil: Record<Perfil, string> = {
   Administrador: '/administrador/inicio',
@@ -71,9 +44,6 @@ function LoginPage() {
   const [mostrarContrasena, setMostrarContrasena] =
     useState(false)
 
-  const [rolDetectado, setRolDetectado] =
-    useState<Rol | null>(null)
-
   const [perfilesDisponibles, setPerfilesDisponibles] =
     useState<Perfil[]>([])
 
@@ -84,9 +54,10 @@ function LoginPage() {
     event: FormEvent<HTMLFormElement>
   ) => {
     event.preventDefault()
+    if (cargando) return
 
     setError('')
-    setRolDetectado(null)
+    limpiarSesionMiDoc()
     setPerfilesDisponibles([])
 
     if (!/^\d{8}$/.test(dni)) {
@@ -116,19 +87,19 @@ function LoginPage() {
         }
       )
 
-      const resultado = await respuesta.json()
+      const resultado = await respuesta.json().catch(() => null)
 
       if (!respuesta.ok) {
         throw new Error(
-          resultado.error ||
+          resultado?.error ||
           'No se pudo iniciar sesión.'
         )
       }
 
-      const datos = resultado as RespuestaLogin
+      const datos = resultado as SesionMiDoc | null
 
       if (
-        !datos.accessToken ||
+        !datos?.accessToken ||
         !datos.usuario ||
         !Array.isArray(datos.usuario.perfiles)
       ) {
@@ -136,20 +107,6 @@ function LoginPage() {
           'La respuesta del servidor está incompleta.'
         )
       }
-
-      // Sesión temporal en esta pestaña.
-      // No guardamos la contraseña.
-      sessionStorage.setItem(
-        'midoc_auth',
-        JSON.stringify({
-          accessToken: datos.accessToken,
-          refreshToken: datos.refreshToken,
-          usuario: datos.usuario,
-        })
-      )
-
-      setContrasena('')
-      setRolDetectado(datos.usuario.rol)
 
       const perfiles = datos.usuario.perfiles
         .map((rol) => nombresPerfiles[rol])
@@ -163,10 +120,12 @@ function LoginPage() {
         )
       }
 
+      guardarSesionMiDoc(datos)
+      setContrasena('')
       setPerfilesDisponibles(perfiles)
 
     } catch (err) {
-      sessionStorage.removeItem('midoc_auth')
+      limpiarSesionMiDoc()
 
       setError(
         err instanceof Error
@@ -184,17 +143,14 @@ function LoginPage() {
       return
     }
 
-    const sesion = sessionStorage.getItem('midoc_auth')
+    const sesion = obtenerSesionMiDoc()
 
     if (!sesion) {
       setError('Tu sesión no está disponible.')
       return
     }
 
-    sessionStorage.setItem(
-      'midoc_perfil_activo',
-      perfil
-    )
+    elegirPerfilMiDoc(perfil)
 
     navigate(rutasPorPerfil[perfil])
   }
@@ -351,8 +307,7 @@ function LoginPage() {
             </button>
           </form>
 
-          {rolDetectado &&
-            perfilesDisponibles.length > 1 && (
+          {perfilesDisponibles.length > 1 && (
               <div className="profile-selector">
                 <div className="profile-divider">
                   <span />
@@ -380,8 +335,7 @@ function LoginPage() {
               </div>
             )}
 
-          {rolDetectado &&
-            perfilesDisponibles.length === 1 && (
+          {perfilesDisponibles.length === 1 && (
               <div className="client-access">
                 <button
                   type="button"

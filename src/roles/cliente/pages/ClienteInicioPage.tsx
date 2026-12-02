@@ -7,11 +7,13 @@ import {
 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 
+import { obtenerSesionMiDoc } from '../../../services/sesionMiDoc'
 import ClienteLayout from '../components/ClienteLayout'
 import '../styles/ClienteInicioPage.css'
 
 function ClienteInicioPage() {
   const navigate = useNavigate()
+  const nombre = obtenerSesionMiDoc()?.usuario.nombres
 
   return (
     <ClienteLayout>
@@ -22,7 +24,7 @@ function ClienteInicioPage() {
               Portal del cliente
             </span>
 
-            <h1>Hola, bienvenido a MiDoc</h1>
+            <h1>{nombre ? `Hola, ${nombre}` : 'Bienvenido a MiDoc'}</h1>
 
             <p>
               Consulta el estado de tus consultas médicas,

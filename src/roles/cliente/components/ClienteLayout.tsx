@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
+import { limpiarSesionMiDoc } from '../../../services/sesionMiDoc'
 import {
   CalendarDays,
   ChevronRight,
@@ -33,11 +34,8 @@ function ClienteLayout({
   }
 
   const cerrarSesion = () => {
-    /*
-      autenticacion
-    */
-
-    navigate('/login')
+    limpiarSesionMiDoc()
+    navigate('/login', { replace: true })
   }
 
   return (

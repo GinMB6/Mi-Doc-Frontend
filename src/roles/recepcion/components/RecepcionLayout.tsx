@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react'
 import { NavLink, useNavigate } from 'react-router-dom'
+import { limpiarSesionMiDoc } from '../../../services/sesionMiDoc'
 
 import '../styles/RecepcionLayout.css'
 
@@ -20,6 +21,10 @@ type RecepcionLayoutProps = {
 
 function RecepcionLayout({ children }: RecepcionLayoutProps) {
   const navigate = useNavigate()
+  const cerrarSesion = () => {
+    limpiarSesionMiDoc()
+    navigate('/login', { replace: true })
+  }
   const [menuAbierto, setMenuAbierto] = useState(false)
 
   const cerrarMenu = () => setMenuAbierto(false)
@@ -108,7 +113,7 @@ function RecepcionLayout({ children }: RecepcionLayoutProps) {
             </div>
           </div>
 
-          <button type="button" onClick={() => navigate('/login')}>
+          <button type="button" onClick={cerrarSesion}>
             <LogOut size={17} />
             Cerrar sesión
           </button>

@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react'
 import { NavLink, useNavigate } from 'react-router-dom'
+import { limpiarSesionMiDoc } from '../../../services/sesionMiDoc'
 
 import type { PerfilDoctor } from '../../../types/doctor'
 import { useDatosDoctor } from '../useDatosDoctor'
@@ -21,6 +22,10 @@ type DoctorLayoutProps = {
 
 function DoctorLayout({ children }: DoctorLayoutProps) {
   const navigate = useNavigate()
+  const cerrarSesion = () => {
+    limpiarSesionMiDoc()
+    navigate('/login', { replace: true })
+  }
   const [menuAbierto, setMenuAbierto] = useState(false)
   const { datos: perfil } = useDatosDoctor<PerfilDoctor>('/perfil')
 
@@ -112,10 +117,10 @@ function DoctorLayout({ children }: DoctorLayoutProps) {
 
           <button
             type="button"
-            onClick={() => navigate('/login', { replace: true })}
+            onClick={cerrarSesion}
           >
             <LogOut size={17} />
-            Volver al acceso
+            Cerrar sesión
           </button>
         </div>
       </aside>
