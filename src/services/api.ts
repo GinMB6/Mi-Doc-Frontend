@@ -35,6 +35,47 @@ export class ApiError extends Error {
   }
 }
 
+let renovacionPendiente:
+  Promise<SesionMiDoc> | null = null
+
+let versionSesion = 0
+
+const ROLES_VALIDOS: Rol[] = [
+  'ADMINISTRADOR',
+  'DOCTOR',
+  'RECEPCION',
+  'PROMOTOR_BCP',
+  'CLIENTE',
+]
+
+function esSesionValida(
+  datos: unknown
+): datos is SesionMiDoc {
+  if (!datos || typeof datos !== 'object') {
+    return false
+  }
+
+  const sesion = datos as SesionMiDoc
+
+  return (
+    typeof sesion.accessToken === 'string' &&
+    sesion.accessToken.length > 0 &&
+    typeof sesion.refreshToken === 'string' &&
+    sesion.refreshToken.length > 0 &&
+    !!sesion.usuario &&
+    Number.isInteger(sesion.usuario.idUsuario) &&
+    sesion.usuario.idUsuario > 0 &&
+    ROLES_VALIDOS.includes(sesion.usuario.rol) &&
+    Array.isArray(sesion.usuario.perfiles) &&
+    sesion.usuario.perfiles.every(
+      perfil => ROLES_VALIDOS.includes(perfil)
+    ) &&
+    sesion.usuario.perfiles.includes(
+      sesion.usuario.rol
+    )
+  )
+}
+
 export function obtenerSesion(): SesionMiDoc | null {
   try {
     const guardado =
@@ -42,18 +83,11 @@ export function obtenerSesion(): SesionMiDoc | null {
 
     if (!guardado) return null
 
-    const sesion = JSON.parse(guardado) as SesionMiDoc
+    const sesion: unknown = JSON.parse(guardado)
 
-    if (
-      typeof sesion.accessToken !== 'string' ||
-      !sesion.accessToken ||
-      !sesion.usuario ||
-      !Array.isArray(sesion.usuario.perfiles)
-    ) {
-      return null
-    }
-
-    return sesion
+    return esSesionValida(sesion)
+      ? sesion
+      : null
   } catch {
     return null
   }
@@ -62,15 +96,208 @@ export function obtenerSesion(): SesionMiDoc | null {
 export function guardarSesion(
   sesion: SesionMiDoc
 ): void {
+  if (!esSesionValida(sesion)) {
+    throw new ApiError(
+      'La sesión recibida no es válida.',
+      401
+    )
+  }
+
+  versionSesion += 1
+
   sessionStorage.setItem(
     'midoc_auth',
     JSON.stringify(sesion)
   )
+
+  const perfilActivo = sessionStorage.getItem(
+    'midoc_perfil_activo'
+  )
+
+  if (
+    perfilActivo &&
+    !sesion.usuario.perfiles.includes(
+      perfilActivo as Rol
+    )
+  ) {
+    sessionStorage.removeItem(
+      'midoc_perfil_activo'
+    )
+  }
 }
 
 export function cerrarSesion(): void {
+  versionSesion += 1
+
+  renovacionPendiente = null
+
   sessionStorage.removeItem('midoc_auth')
   sessionStorage.removeItem('midoc_perfil_activo')
+}
+
+function redirigirLogin(): void {
+  cerrarSesion()
+
+  if (window.location.pathname !== '/login') {
+    window.location.replace('/login')
+  }
+}
+
+function tokenPorExpirar(
+  token: string
+): boolean {
+  try {
+    const partes = token.split('.')
+
+    if (partes.length !== 3) {
+      return true
+    }
+
+    const contenido = partes[1]
+      .replace(/-/g, '+')
+      .replace(/_/g, '/')
+
+    const normalizado = contenido.padEnd(
+      Math.ceil(contenido.length / 4) * 4,
+      '='
+    )
+
+    const payload = JSON.parse(
+      window.atob(normalizado)
+    )
+
+    if (typeof payload.exp !== 'number') {
+      return true
+    }
+
+    const ahora = Math.floor(
+      Date.now() / 1000
+    )
+
+    return payload.exp <= ahora + 30
+  } catch {
+    return true
+  }
+}
+
+async function ejecutarFetch(
+  ruta: string,
+  configuracion: RequestInit
+): Promise<Response> {
+  try {
+    return await fetch(
+      `${API_URL}${ruta}`,
+      configuracion
+    )
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      error.name === 'AbortError'
+    ) {
+      throw error
+    }
+
+    throw new ApiError(
+      'No se pudo conectar con MiDoc.',
+      0
+    )
+  }
+}
+
+export async function renovarSesion():
+  Promise<SesionMiDoc> {
+
+  if (renovacionPendiente) {
+    return renovacionPendiente
+  }
+
+  const sesionActual = obtenerSesion()
+
+  if (!sesionActual?.refreshToken) {
+    redirigirLogin()
+
+    throw new ApiError(
+      'Tu sesión ha expirado.',
+      401
+    )
+  }
+
+  const versionInicial = versionSesion
+
+  const tarea = (async (): Promise<SesionMiDoc> => {
+    const respuesta = await ejecutarFetch(
+      '/api/auth/refresh',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          refreshToken: sesionActual.refreshToken,
+        }),
+        cache: 'no-store',
+      }
+    )
+
+    const datos: unknown = await respuesta
+      .json()
+      .catch(() => null)
+
+    if (versionSesion !== versionInicial) {
+      throw new ApiError(
+        'La sesión ha cambiado.',
+        401
+      )
+    }
+
+    if (!respuesta.ok) {
+      if (
+        respuesta.status === 400 ||
+        respuesta.status === 401 ||
+        respuesta.status === 403
+      ) {
+        redirigirLogin()
+
+        throw new ApiError(
+          'Tu sesión ha expirado.',
+          401
+        )
+      }
+
+      throw new ApiError(
+        'No se pudo renovar la sesión.',
+        respuesta.status
+      )
+    }
+
+    if (
+      !esSesionValida(datos) ||
+      datos.usuario.idUsuario !==
+        sesionActual.usuario.idUsuario
+    ) {
+      redirigirLogin()
+
+      throw new ApiError(
+        'La sesión recibida no es válida.',
+        401
+      )
+    }
+
+    guardarSesion(datos)
+
+    return datos
+  })()
+
+  renovacionPendiente = tarea
+
+  try {
+    return await tarea
+  } finally {
+    if (renovacionPendiente === tarea) {
+      renovacionPendiente = null
+    }
+  }
 }
 
 interface OpcionesApi extends RequestInit {
@@ -87,14 +314,19 @@ export async function api<T>(
   } = opciones
 
   if (!ruta.startsWith('/api/')) {
-    throw new Error('Ruta de API no válida.')
+    throw new Error(
+      'Ruta de API no válida.'
+    )
   }
 
   const headers = new Headers(
     configuracion.headers
   )
 
-  headers.set('Accept', 'application/json')
+  headers.set(
+    'Accept',
+    'application/json'
+  )
 
   if (
     configuracion.body &&
@@ -107,12 +339,14 @@ export async function api<T>(
     )
   }
 
+  let tokenUtilizado: string | null = null
+  let idUsuarioInicial: number | null = null
+
   if (autenticado) {
-    const sesion = obtenerSesion()
+    let sesion = obtenerSesion()
 
     if (!sesion) {
-      cerrarSesion()
-      window.location.replace('/login')
+      redirigirLogin()
 
       throw new ApiError(
         'Debes iniciar sesión.',
@@ -120,34 +354,78 @@ export async function api<T>(
       )
     }
 
+    idUsuarioInicial = sesion.usuario.idUsuario
+
+    if (tokenPorExpirar(sesion.accessToken)) {
+      sesion = await renovarSesion()
+    }
+
+    tokenUtilizado = sesion.accessToken
+
     headers.set(
       'Authorization',
-      `Bearer ${sesion.accessToken}`
+      `Bearer ${tokenUtilizado}`
     )
   }
 
-  let respuesta: Response
+  let respuesta = await ejecutarFetch(
+    ruta,
+    {
+      ...configuracion,
+      headers,
+    }
+  )
 
-  try {
-    respuesta = await fetch(
-      `${API_URL}${ruta}`,
+  if (
+    respuesta.status === 401 &&
+    autenticado
+  ) {
+    const sesionActual = obtenerSesion()
+
+    if (
+      !sesionActual ||
+      sesionActual.usuario.idUsuario !==
+        idUsuarioInicial
+    ) {
+      throw new ApiError(
+        'La sesión ha cambiado.',
+        401
+      )
+    }
+
+    const sesionRenovada =
+      sesionActual.accessToken !== tokenUtilizado
+        ? sesionActual
+        : await renovarSesion()
+
+    headers.set(
+      'Authorization',
+      `Bearer ${sesionRenovada.accessToken}`
+    )
+
+    respuesta = await ejecutarFetch(
+      ruta,
       {
         ...configuracion,
         headers,
       }
     )
-  } catch (error) {
-    if (
-      error instanceof Error &&
-      error.name === 'AbortError'
-    ) {
-      throw error
-    }
 
-    throw new ApiError(
-      'No se pudo conectar con MiDoc.',
-      0
-    )
+    if (respuesta.status === 401) {
+      const vigente = obtenerSesion()
+
+      if (
+        vigente?.accessToken ===
+        sesionRenovada.accessToken
+      ) {
+        redirigirLogin()
+      }
+
+      throw new ApiError(
+        'Tu sesión ha expirado.',
+        401
+      )
+    }
   }
 
   const datos = await respuesta
@@ -155,14 +433,6 @@ export async function api<T>(
     .catch(() => null)
 
   if (!respuesta.ok) {
-    if (
-      respuesta.status === 401 &&
-      autenticado
-    ) {
-      cerrarSesion()
-      window.location.replace('/login')
-    }
-
     const mensaje =
       datos?.error ??
       datos?.mensaje ??

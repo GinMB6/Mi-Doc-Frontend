@@ -1,12 +1,13 @@
+import { cerrarSesionMiDoc } from '../../../services/authService'
 import type { ReactNode } from 'react'
 import { useState } from 'react'
 import {
   CalendarDays, ClipboardList, Home,
   LogOut, Menu, Stethoscope, X,
 } from 'lucide-react'
-import { NavLink, useNavigate } from 'react-router-dom'
+import { NavLink } from 'react-router-dom'
 
-import { obtenerSesion, cerrarSesion } from '../../../services/api'
+import { obtenerSesion } from '../../../services/api'
 
 import '../styles/DoctorLayout.css'
 
@@ -21,7 +22,6 @@ const enlaces = [
 ]
 
 function DoctorLayout({ children }: DoctorLayoutProps) {
-  const navigate = useNavigate()
   const [menuAbierto, setMenuAbierto] = useState(false)
 
   const usuario = obtenerSesion()?.usuario
@@ -37,9 +37,8 @@ function DoctorLayout({ children }: DoctorLayoutProps) {
   const cerrarMenu = () => setMenuAbierto(false)
 
   function salir() {
-    cerrarSesion()
     cerrarMenu()
-    navigate('/login', { replace: true })
+    void cerrarSesionMiDoc()
   }
 
   return (

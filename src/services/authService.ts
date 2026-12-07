@@ -1,7 +1,10 @@
 import {
+  API_URL,
   apiPost,
   guardarSesion,
   cerrarSesion,
+  obtenerSesion,
+  renovarSesion,
 } from './api'
 
 import type {
@@ -21,10 +24,13 @@ const ROLES_VALIDOS: Rol[] = [
   'CLIENTE',
 ]
 
+let cerrandoSesion = false
+
 export async function iniciarSesion(
   dni: string,
   password: string
 ): Promise<RespuestaLogin> {
+
   cerrarSesion()
 
   const datos = await apiPost<RespuestaLogin>(
@@ -64,6 +70,7 @@ export async function iniciarSesion(
 export async function solicitarRecuperacion(
   dni: string
 ): Promise<{ mensaje: string }> {
+
   if (!/^\d{8}$/.test(dni.trim())) {
     throw new Error(
       'Ingresa un DNI válido de 8 dígitos.'
@@ -72,12 +79,74 @@ export async function solicitarRecuperacion(
 
   return apiPost(
     '/api/cuentas/recuperar',
-    { dni: dni.trim() },
+    {
+      dni: dni.trim(),
+    },
     false
   )
 }
 
-export function cerrarSesionMiDoc(): void {
-  cerrarSesion()
-  window.location.replace('/login')
+async function revocarToken(
+  accessToken: string
+): Promise<Response> {
+
+  return fetch(
+    `${API_URL}/api/auth/logout`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        Accept: 'application/json',
+      },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(12000),
+    }
+  )
+}
+
+export async function cerrarSesionMiDoc():
+  Promise<void> {
+
+  if (cerrandoSesion) return
+
+  cerrandoSesion = true
+
+  try {
+
+    const sesion = obtenerSesion()
+
+    if (sesion) {
+
+      let respuesta = await revocarToken(
+        sesion.accessToken
+      )
+
+      if (respuesta.status === 401) {
+
+        const renovada = await renovarSesion()
+
+        respuesta = await revocarToken(
+          renovada.accessToken
+        )
+      }
+
+      if (!respuesta.ok) {
+        console.warn(
+          'No se pudo revocar la sesión remota.'
+        )
+      }
+    }
+
+  } catch {
+
+    console.warn(
+      'Se cerrará únicamente la sesión local.'
+    )
+
+  } finally {
+
+    cerrarSesion()
+
+    window.location.replace('/login')
+  }
 }

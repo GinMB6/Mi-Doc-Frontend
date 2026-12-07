@@ -1,3 +1,4 @@
+import { cerrarSesionMiDoc } from '../../../services/authService'
 import type { ReactNode } from 'react'
 import { useState } from 'react'
 import {
@@ -10,7 +11,7 @@ import {
   Users,
   X,
 } from 'lucide-react'
-import { NavLink, useNavigate } from 'react-router-dom'
+import { NavLink } from 'react-router-dom'
 
 import '../styles/RecepcionLayout.css'
 
@@ -19,7 +20,6 @@ type RecepcionLayoutProps = {
 }
 
 function RecepcionLayout({ children }: RecepcionLayoutProps) {
-  const navigate = useNavigate()
   const [menuAbierto, setMenuAbierto] = useState(false)
 
   const cerrarMenu = () => setMenuAbierto(false)
@@ -108,7 +108,7 @@ function RecepcionLayout({ children }: RecepcionLayoutProps) {
             </div>
           </div>
 
-          <button type="button" onClick={() => navigate('/login')}>
+          <button type="button" onClick={() => { cerrarMenu(); void cerrarSesionMiDoc() }}>
             <LogOut size={17} />
             Cerrar sesión
           </button>

@@ -1,4 +1,3 @@
-
 import {
   BrowserRouter,
   Navigate,
@@ -10,6 +9,7 @@ import type { ReactNode } from 'react'
 
 import LoginPage from '../auth/pages/LoginPage'
 import RegistroPage from '../auth/pages/RegistroPage'
+import ActivarCuentaPage from '../auth/pages/ActivarCuentaPage'
 
 import RecepcionConsultasPage from '../roles/recepcion/pages/RecepcionConsultasPage'
 import RecepcionCitasPage from '../roles/recepcion/pages/RecepcionCitasPage'
@@ -104,7 +104,10 @@ function RutaProtegida({
     'midoc_perfil_activo'
   )
 
-  if (perfilActivo !== nombresPerfiles[perfil]) {
+  if (
+    perfilActivo !== nombresPerfiles[perfil] &&
+    perfilActivo !== perfil
+  ) {
     return <Navigate to="/login" replace />
   }
 
@@ -126,6 +129,7 @@ function AppRouter() {
   return (
     <BrowserRouter>
       <Routes>
+
         {/* INICIO */}
         <Route
           path="/"
@@ -141,6 +145,11 @@ function AppRouter() {
         <Route
           path="/registro"
           element={<RegistroPage />}
+        />
+
+        <Route
+          path="/activar-cuenta"
+          element={<ActivarCuentaPage />}
         />
 
         {/* CLIENTE */}
@@ -313,6 +322,7 @@ function AppRouter() {
           path="*"
           element={<Navigate to="/login" replace />}
         />
+
       </Routes>
     </BrowserRouter>
   )

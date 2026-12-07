@@ -1,11 +1,12 @@
+import { cerrarSesionMiDoc } from '../../../services/authService'
 import { useState, type ReactNode } from 'react'
 import {
   History, LayoutDashboard, LogOut,
   Menu, ShieldCheck, UserCog, X,
 } from 'lucide-react'
 
-import { NavLink, useNavigate } from 'react-router-dom'
-import { obtenerSesion, cerrarSesion } from '../../../services/api'
+import { NavLink } from 'react-router-dom'
+import { obtenerSesion } from '../../../services/api'
 
 import '../styles/AdministradorLayout.css'
 
@@ -32,7 +33,6 @@ const enlaces = [
 ]
 
 function AdministradorLayout({ children }: AdministradorLayoutProps) {
-  const navigate = useNavigate()
   const [menuAbierto, setMenuAbierto] = useState(false)
 
   const usuario = obtenerSesion()?.usuario
@@ -44,9 +44,8 @@ function AdministradorLayout({ children }: AdministradorLayoutProps) {
   const cerrarMenu = () => setMenuAbierto(false)
 
   function salir() {
-    cerrarSesion()
     cerrarMenu()
-    navigate('/login', { replace: true })
+    void cerrarSesionMiDoc()
   }
 
   return (

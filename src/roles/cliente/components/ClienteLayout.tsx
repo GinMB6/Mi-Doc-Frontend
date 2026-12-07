@@ -1,5 +1,6 @@
+import { cerrarSesionMiDoc } from '../../../services/authService'
 import type { ReactNode } from 'react'
-import { NavLink, useNavigate } from 'react-router-dom'
+import { NavLink } from 'react-router-dom'
 import {
   CalendarDays,
   ChevronRight,
@@ -25,7 +26,6 @@ interface ClienteLayoutProps {
 function ClienteLayout({
   children,
 }: ClienteLayoutProps) {
-  const navigate = useNavigate()
   const [menuAbierto, setMenuAbierto] = useState(false)
 
   const cerrarMenu = () => {
@@ -33,11 +33,8 @@ function ClienteLayout({
   }
 
   const cerrarSesion = () => {
-    /*
-      autenticacion
-    */
-
-    navigate('/login')
+    cerrarMenu()
+    void cerrarSesionMiDoc()
   }
 
   return (
