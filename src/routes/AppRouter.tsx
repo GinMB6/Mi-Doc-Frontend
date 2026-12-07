@@ -7,9 +7,16 @@ import {
 
 import type { ReactNode } from 'react'
 
+import {
+  obtenerSesion,
+} from '../services/api'
+
+import type { Rol } from '../services/api'
+
 import LoginPage from '../auth/pages/LoginPage'
 import RegistroPage from '../auth/pages/RegistroPage'
 import ActivarCuentaPage from '../auth/pages/ActivarCuentaPage'
+import RecuperarContrasenaPage from '../auth/pages/RecuperarContrasenaPage'
 
 import RecepcionConsultasPage from '../roles/recepcion/pages/RecepcionConsultasPage'
 import RecepcionCitasPage from '../roles/recepcion/pages/RecepcionCitasPage'
@@ -35,45 +42,6 @@ import PromotorAgendamientoPage from '../roles/promotor/pages/PromotorAgendamien
 import AdministradorInicioPage from '../roles/administrador/pages/AdministradorInicioPage'
 import AdministradorUsuariosPage from '../roles/administrador/pages/AdministradorUsuariosPage'
 import AdministradorHistorialPage from '../roles/administrador/pages/AdministradorHistorialPage'
-
-type Rol =
-  | 'ADMINISTRADOR'
-  | 'DOCTOR'
-  | 'RECEPCION'
-  | 'PROMOTOR_BCP'
-  | 'CLIENTE'
-
-interface SesionMiDoc {
-  accessToken: string
-  usuario: {
-    rol: Rol
-    perfiles: Rol[]
-  }
-}
-
-function obtenerSesion(): SesionMiDoc | null {
-  try {
-    const guardado = sessionStorage.getItem('midoc_auth')
-
-    if (!guardado) {
-      return null
-    }
-
-    const sesion = JSON.parse(guardado) as SesionMiDoc
-
-    if (
-      !sesion.accessToken ||
-      !sesion.usuario ||
-      !Array.isArray(sesion.usuario.perfiles)
-    ) {
-      return null
-    }
-
-    return sesion
-  } catch {
-    return null
-  }
-}
 
 function RutaProtegida({
   perfil,
@@ -150,6 +118,11 @@ function AppRouter() {
         <Route
           path="/activar-cuenta"
           element={<ActivarCuentaPage />}
+        />
+
+        <Route
+          path="/recuperar-contrasena"
+          element={<RecuperarContrasenaPage />}
         />
 
         {/* CLIENTE */}
