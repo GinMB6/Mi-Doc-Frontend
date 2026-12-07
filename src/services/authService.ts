@@ -12,6 +12,12 @@ import type {
   Rol,
 } from './api'
 
+import { limpiarCache } from './cacheService'
+
+// ==========================================
+// INTERFACES Y CONFIGURACIÓN
+// ==========================================
+
 interface RespuestaLogin extends SesionMiDoc {
   mensaje: string
 }
@@ -26,12 +32,23 @@ const ROLES_VALIDOS: Rol[] = [
 
 let cerrandoSesion = false
 
+// ==========================================
+// INICIO DE SESIÓN
+// ==========================================
+
 export async function iniciarSesion(
   dni: string,
   password: string
 ): Promise<RespuestaLogin> {
 
+  if (cerrandoSesion) {
+    throw new Error(
+      'Espera a que finalice el cierre de sesión.'
+    )
+  }
+
   cerrarSesion()
+  limpiarCache()
 
   const datos = await apiPost<RespuestaLogin>(
     '/api/auth/login',
@@ -58,6 +75,14 @@ export async function iniciarSesion(
     )
   }
 
+  if (cerrandoSesion) {
+    throw new Error(
+      'El inicio de sesión fue interrumpido.'
+    )
+  }
+
+  limpiarCache()
+
   guardarSesion({
     accessToken: datos.accessToken,
     refreshToken: datos.refreshToken,
@@ -66,6 +91,10 @@ export async function iniciarSesion(
 
   return datos
 }
+
+// ==========================================
+// RECUPERACIÓN DE CONTRASEÑA
+// ==========================================
 
 export async function solicitarRecuperacion(
   dni: string
@@ -86,6 +115,10 @@ export async function solicitarRecuperacion(
   )
 }
 
+// ==========================================
+// REVOCACIÓN DE SESIÓN REMOTA
+// ==========================================
+
 async function revocarToken(
   accessToken: string
 ): Promise<Response> {
@@ -104,12 +137,18 @@ async function revocarToken(
   )
 }
 
+// ==========================================
+// CIERRE DE SESIÓN SEGURO
+// ==========================================
+
 export async function cerrarSesionMiDoc():
   Promise<void> {
 
   if (cerrandoSesion) return
 
   cerrandoSesion = true
+
+  limpiarCache()
 
   try {
 
@@ -146,6 +185,8 @@ export async function cerrarSesionMiDoc():
   } finally {
 
     cerrarSesion()
+
+    limpiarCache()
 
     window.location.replace('/login')
   }

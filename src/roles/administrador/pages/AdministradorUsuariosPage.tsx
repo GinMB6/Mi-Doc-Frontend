@@ -8,6 +8,7 @@ import {
 
 import AdministradorLayout from '../components/AdministradorLayout'
 import { obtenerSesion } from '../../../services/api'
+import { limpiarCache } from '../../../services/cacheService'
 import type { Rol } from '../../../services/api'
 import { fechaActualLima } from '../../../services/clienteService'
 
@@ -87,21 +88,23 @@ function AdministradorUsuariosPage() {
     setCargando(true)
     setError('')
 
-    Promise.all([
-      servicio.listarUsuarios(),
-      servicio.listarDoctores(),
-      servicio.listarHorarios(),
-      servicio.listarEspecialidades(),
-      servicio.listarSedes(),
-    ])
-      .then(([u, d, h, e, s]) => {
+    const cargar = async () => {
+      const u = await servicio.listarUsuarios()
+      if (!vigente) return
+      setUsuarios(u)
+
+      if (seccion === 'HORARIOS') {
+        const [d, h] = await Promise.all([
+          servicio.listarDoctores(),
+          servicio.listarHorarios(),
+        ])
         if (!vigente) return
-        setUsuarios(u)
         setDoctores(d)
         setHorarios(h)
-        setEspecialidades(e)
-        setSedes(s)
-      })
+      }
+    }
+
+    cargar()
       .catch(e => {
         if (vigente) {
           setError(e instanceof Error
@@ -114,7 +117,7 @@ function AdministradorUsuariosPage() {
       })
 
     return () => { vigente = false }
-  }, [revision])
+  }, [revision, seccion])
 
   function abrirModal(tipo: Modal) {
     setErrorModal('')
@@ -134,10 +137,25 @@ function AdministradorUsuariosPage() {
     abrirModal('DETALLE')
   }
 
-  function abrirCreacion() {
-    setSeleccionado(null)
-    setPersonal({ ...PERSONAL_INICIAL })
-    abrirModal('CREAR')
+  async function abrirCreacion() {
+    if (procesando) return
+    setProcesando(true)
+    setError('')
+    try {
+      const [e, s] = await Promise.all([
+        servicio.listarEspecialidades(),
+        servicio.listarSedes(),
+      ])
+      setEspecialidades(e)
+      setSedes(s)
+      setSeleccionado(null)
+      setPersonal({ ...PERSONAL_INICIAL })
+      abrirModal('CREAR')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se pudo cargar el formulario.')
+    } finally {
+      setProcesando(false)
+    }
   }
 
   function abrirEdicion(usuario: UsuarioAdministrador) {
@@ -363,7 +381,10 @@ function AdministradorUsuariosPage() {
             <p>{error}</p>
             <button
               className="admin-secondary-button"
-              onClick={() => setRevision(actual => actual + 1)}
+              onClick={() => {
+                limpiarCache()
+                setRevision(actual => actual + 1)
+              }}
             >
               Intentar nuevamente
             </button>
@@ -379,7 +400,7 @@ function AdministradorUsuariosPage() {
                 <h2>Usuarios registrados</h2>
               </div>
 
-              <button className="admin-primary-button" onClick={abrirCreacion}>
+              <button className="admin-primary-button" onClick={abrirCreacion} disabled={procesando}>
                 <Plus size={15} />
                 Nuevo trabajador
               </button>

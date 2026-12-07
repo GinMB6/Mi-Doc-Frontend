@@ -1,11 +1,23 @@
 import { api, apiGet, apiPost } from './api'
+
 import type { Rol } from './api'
 import type { CitaRecepcion } from './recepcionService'
 
+import {
+  obtenerConCache,
+  ejecutarSinCache,
+} from './cacheService'
+
+// ==========================================
+// INTERFACES
+// ==========================================
+
 export interface DashboardAdministrador {
   usuarios: number
+  usuariosActivos: number
   clientes: number
   doctores: number
+  doctoresActivos: number
   sedes: number
   especialidades: number
   consultas: number
@@ -111,82 +123,172 @@ export interface ResultadoInvitacion {
   id_usuario?: number
 }
 
+// ==========================================
+// CONFIGURACIÓN
+// ==========================================
+
 const BASE = '/api/admin'
 
+// ==========================================
+// SERVICIO ADMINISTRATIVO
+// ==========================================
+
 export const administradorService = {
+
+  // ========================================
+  // DASHBOARD
+  // ========================================
+
   obtenerDashboard() {
-    return apiGet<DashboardAdministrador>(`${BASE}/dashboard`)
+    return obtenerConCache(
+      'admin:dashboard',
+      () => apiGet<DashboardAdministrador>(
+        `${BASE}/dashboard`
+      )
+    )
   },
 
+  // ========================================
+  // USUARIOS Y PERSONAL
+  // ========================================
+
   listarUsuarios() {
-    return apiGet<UsuarioAdministrador[]>(`${BASE}/usuarios`)
+    return obtenerConCache(
+      'admin:usuarios',
+      () => apiGet<UsuarioAdministrador[]>(
+        `${BASE}/usuarios`
+      )
+    )
   },
 
   crearPersonal(datos: DatosPersonal) {
-    return apiPost<ResultadoAdministrativo>(
-      `${BASE}/personal`, datos
+    return ejecutarSinCache(
+      () => apiPost<ResultadoAdministrativo>(
+        `${BASE}/personal`,
+        datos
+      )
     )
   },
 
-  actualizarPersonal(idUsuario: number, datos: EdicionPersonal) {
-    return api<ResultadoAdministrativo>(
-      `${BASE}/personal/${idUsuario}`,
-      {
-        method: 'PUT',
-        body: JSON.stringify(datos),
-      }
+  actualizarPersonal(
+    idUsuario: number,
+    datos: EdicionPersonal
+  ) {
+    return ejecutarSinCache(
+      () => api<ResultadoAdministrativo>(
+        `${BASE}/personal/${idUsuario}`,
+        {
+          method: 'PUT',
+          body: JSON.stringify(datos),
+        }
+      )
     )
   },
 
-  cambiarEstado(idUsuario: number, activo: boolean) {
-    return api<ResultadoAdministrativo>(
-      `${BASE}/personal/${idUsuario}/estado`,
-      {
-        method: 'PATCH',
-        body: JSON.stringify({ activo }),
-      }
+  cambiarEstado(
+    idUsuario: number,
+    activo: boolean
+  ) {
+    return ejecutarSinCache(
+      () => api<ResultadoAdministrativo>(
+        `${BASE}/personal/${idUsuario}/estado`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ activo }),
+        }
+      )
     )
   },
+
+  // ========================================
+  // DOCTORES
+  // ========================================
 
   listarDoctores() {
-    return apiGet<DoctorAdministrador[]>(`${BASE}/doctores`)
+    return obtenerConCache(
+      'admin:doctores',
+      () => apiGet<DoctorAdministrador[]>(
+        `${BASE}/doctores`
+      )
+    )
   },
 
+  // ========================================
+  // HORARIOS MÉDICOS
+  // ========================================
+
   listarHorarios() {
-    return apiGet<HorarioAdministrador[]>(`${BASE}/horarios`)
+    return obtenerConCache(
+      'admin:horarios',
+      () => apiGet<HorarioAdministrador[]>(
+        `${BASE}/horarios`
+      )
+    )
   },
 
   crearHorario(datos: DatosHorario) {
-    return apiPost<ResultadoAdministrativo>(
-      `${BASE}/horarios`, datos
+    return ejecutarSinCache(
+      () => apiPost<ResultadoAdministrativo>(
+        `${BASE}/horarios`,
+        datos
+      )
     )
   },
 
-  actualizarHorario(idHorario: number, datos: DatosHorario) {
-    return api<ResultadoAdministrativo>(
-      `${BASE}/horarios/${idHorario}`,
-      {
-        method: 'PUT',
-        body: JSON.stringify(datos),
-      }
+  actualizarHorario(
+    idHorario: number,
+    datos: DatosHorario
+  ) {
+    return ejecutarSinCache(
+      () => api<ResultadoAdministrativo>(
+        `${BASE}/horarios/${idHorario}`,
+        {
+          method: 'PUT',
+          body: JSON.stringify(datos),
+        }
+      )
     )
   },
+
+  // ========================================
+  // ESPECIALIDADES Y SEDES
+  // ========================================
 
   listarEspecialidades() {
-    return apiGet<EspecialidadAdministrador[]>(
-      `${BASE}/especialidades`
+    return obtenerConCache(
+      'admin:especialidades',
+      () => apiGet<EspecialidadAdministrador[]>(
+        `${BASE}/especialidades`
+      )
     )
   },
 
   listarSedes() {
-    return apiGet<SedeAdministrador[]>(`${BASE}/sedes`)
+    return obtenerConCache(
+      'admin:sedes',
+      () => apiGet<SedeAdministrador[]>(
+        `${BASE}/sedes`
+      )
+    )
   },
 
-  listarCitas(fecha: string, idSede?: number) {
-    const params = new URLSearchParams({ fecha })
+  // ========================================
+  // CITAS
+  // ========================================
+
+  listarCitas(
+    fecha: string,
+    idSede?: number
+  ) {
+    const params = new URLSearchParams({
+      fecha,
+    })
 
     if (idSede && idSede > 0) {
-      params.set('idSede', String(idSede))
+      params.set(
+        'idSede',
+        String(idSede)
+      )
     }
 
     return apiGet<CitaRecepcion[]>(
@@ -194,13 +296,28 @@ export const administradorService = {
     )
   },
 
-  invitarPersonal(idUsuario: number, correo: string) {
-    return apiPost<ResultadoInvitacion>(
-      `/api/cuentas/personal/${idUsuario}/invitar`,
-      { correo: correo.trim().toLowerCase() }
+  // ========================================
+  // ACTIVACIÓN DE CUENTAS
+  // ========================================
+
+  invitarPersonal(
+    idUsuario: number,
+    correo: string
+  ) {
+    return ejecutarSinCache(
+      () => apiPost<ResultadoInvitacion>(
+        `/api/cuentas/personal/${idUsuario}/invitar`,
+        {
+          correo: correo.trim().toLowerCase(),
+        }
+      )
     )
   },
 }
+
+// ==========================================
+// CONSTANTES
+// ==========================================
 
 export const NOMBRES_ROLES: Record<Rol, string> = {
   ADMINISTRADOR: 'Administrador',

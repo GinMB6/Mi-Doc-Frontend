@@ -8,10 +8,8 @@ import { useNavigate } from 'react-router-dom'
 import AdministradorLayout from '../components/AdministradorLayout'
 import { obtenerSesion } from '../../../services/api'
 import { administradorService } from '../../../services/administradorService'
-import type {
-  DashboardAdministrador,
-  UsuarioAdministrador,
-} from '../../../services/administradorService'
+import type { DashboardAdministrador } from '../../../services/administradorService'
+import { limpiarCache } from '../../../services/cacheService'
 
 import '../styles/AdministradorPages.css'
 
@@ -19,7 +17,6 @@ function AdministradorInicioPage() {
   const navigate = useNavigate()
 
   const [dashboard, setDashboard] = useState<DashboardAdministrador | null>(null)
-  const [usuarios, setUsuarios] = useState<UsuarioAdministrador[]>([])
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
@@ -33,14 +30,10 @@ function AdministradorInicioPage() {
     setCargando(true)
     setError('')
 
-    Promise.all([
-      administradorService.obtenerDashboard(),
-      administradorService.listarUsuarios(),
-    ])
-      .then(([datos, lista]) => {
+    administradorService.obtenerDashboard()
+      .then(datos => {
         if (vigente) {
           setDashboard(datos)
-          setUsuarios(lista)
         }
       })
       .catch(e => {
@@ -57,18 +50,15 @@ function AdministradorInicioPage() {
     return () => { vigente = false }
   }, [revision])
 
-  const activos = usuarios.filter(u => u.activo).length
-
-  const doctoresActivos = usuarios.filter(
-    u => u.activo && u.rol?.nombre === 'DOCTOR'
-  ).length
+  const activos = dashboard?.usuariosActivos
+  const doctoresActivos = dashboard?.doctoresActivos
 
   const totalCitas = dashboard
     ? dashboard.citasAgendadas +
       dashboard.citasAtendidas +
       dashboard.citasCanceladas +
       dashboard.citasNoAsistidas
-    : 0
+    : undefined
 
   const indicadores = [
     {
@@ -92,7 +82,7 @@ function AdministradorInicioPage() {
     {
       titulo: 'Usuarios activos',
       valor: activos,
-      detalle: `${usuarios.length - activos} usuarios inactivos`,
+      detalle: `${(dashboard?.usuarios ?? 0) - (activos ?? 0)} usuarios inactivos`,
       icono: Activity,
     },
   ]
@@ -105,8 +95,8 @@ function AdministradorInicioPage() {
       icono: UserCog,
     },
     {
-      titulo: 'Historial de citas',
-      descripcion: 'Consulta las citas registradas dentro del sistema.',
+      titulo: 'Historial de pagos',
+      descripcion: 'Consulta los pagos registrados dentro del sistema.',
       ruta: '/administrador/historial',
       icono: History,
     },
@@ -146,7 +136,7 @@ function AdministradorInicioPage() {
   ]
 
   const mostrarValor = (valor?: number) =>
-    cargando || error ? '—' : valor ?? 0
+    valor ?? '—'
 
   return (
     <AdministradorLayout>
@@ -173,7 +163,10 @@ function AdministradorInicioPage() {
 
             <button
               className="admin-text-button"
-              onClick={() => setRevision(actual => actual + 1)}
+              onClick={() => {
+                limpiarCache()
+                setRevision(actual => actual + 1)
+              }}
             >
               Intentar nuevamente
             </button>
@@ -194,7 +187,7 @@ function AdministradorInicioPage() {
                   <span>{indicador.titulo}</span>
                   <strong>{mostrarValor(indicador.valor)}</strong>
                   <small>
-                    {cargando || error ? '—' : indicador.detalle}
+                    {dashboard ? indicador.detalle : '—'}
                   </small>
                 </div>
               </article>

@@ -1,6 +1,12 @@
 import { obtenerSesion } from './api'
 import type { Rol } from './api'
 
+import { limpiarCache } from './cacheService'
+
+// ==========================================
+// NOMBRES DE PERFILES
+// ==========================================
+
 export const nombresPerfiles: Record<Rol, string> = {
   ADMINISTRADOR: 'Administrador',
   DOCTOR: 'Doctor',
@@ -8,6 +14,10 @@ export const nombresPerfiles: Record<Rol, string> = {
   PROMOTOR_BCP: 'Promotor BCP',
   CLIENTE: 'Cliente',
 }
+
+// ==========================================
+// RUTAS POR PERFIL
+// ==========================================
 
 export const rutasPorPerfil: Record<Rol, string> = {
   ADMINISTRADOR: '/administrador/inicio',
@@ -17,6 +27,10 @@ export const rutasPorPerfil: Record<Rol, string> = {
   CLIENTE: '/cliente/inicio',
 }
 
+// ==========================================
+// PERFILES DISPONIBLES
+// ==========================================
+
 export function obtenerPerfilesDisponibles(): Rol[] {
   const sesion = obtenerSesion()
 
@@ -24,6 +38,10 @@ export function obtenerPerfilesDisponibles(): Rol[] {
     ? [...new Set(sesion.usuario.perfiles)]
     : []
 }
+
+// ==========================================
+// PERFIL ACTIVO
+// ==========================================
 
 export function obtenerPerfilActivo(): Rol | null {
   const sesion = obtenerSesion()
@@ -43,30 +61,45 @@ export function obtenerPerfilActivo(): Rol | null {
   )
 
   if (!perfil) {
+
     sessionStorage.removeItem(
       'midoc_perfil_activo'
     )
+
+    limpiarCache()
 
     return null
   }
 
   // Normalizar perfiles almacenados anteriormente.
+
   if (guardado !== perfil) {
+
     sessionStorage.setItem(
       'midoc_perfil_activo',
       perfil
     )
+
+    limpiarCache()
   }
 
   return perfil
 }
 
+// ==========================================
+// SELECCIÓN Y CAMBIO DE PERFIL
+// ==========================================
+
 export function seleccionarPerfil(
   perfil: Rol
 ): string {
+
   const sesion = obtenerSesion()
 
   if (!sesion) {
+
+    limpiarCache()
+
     throw new Error(
       'Debes iniciar sesión nuevamente.'
     )
@@ -78,10 +111,18 @@ export function seleccionarPerfil(
     )
   }
 
+  const perfilAnterior = obtenerPerfilActivo()
+
   sessionStorage.setItem(
     'midoc_perfil_activo',
     perfil
   )
+
+  // Invalidar la información del perfil anterior.
+
+  if (perfilAnterior !== perfil) {
+    limpiarCache()
+  }
 
   return rutasPorPerfil[perfil]
 }
