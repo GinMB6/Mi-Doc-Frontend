@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -18,11 +18,15 @@ import CrearCredenciales from '../components/registro/CrearCredenciales'
 
 import {
   enviarCodigoVerificacion,
-  crearCuentaRegistro,
+  validarDatosCliente,
 } from '../../services/registroService'
 
 import {
   recuperarRegistro,
+  guardarRegistro,
+  obtenerRegistroPendiente,
+  eliminarRegistro,
+  procesarConfirmacionRegistro,
 } from '../../services/recuperarRegistroService'
 
 import type {
@@ -39,52 +43,6 @@ type PasoRegistro =
   | 'VERIFICAR_CORREO'
   | 'RECUPERAR_REGISTRO'
   | 'FINALIZADO'
-
-interface RegistroPendiente {
-  datos: DatosClienteRegistro
-  vence: number
-}
-
-const CLAVE_REGISTRO = 'midoc_registro_pendiente'
-const DURACION_REGISTRO = 30 * 60 * 1000
-
-function guardarRegistro(datos: DatosClienteRegistro) {
-  const pendiente: RegistroPendiente = {
-    datos,
-    vence: Date.now() + DURACION_REGISTRO,
-  }
-
-  localStorage.setItem(
-    CLAVE_REGISTRO,
-    JSON.stringify(pendiente)
-  )
-}
-
-function obtenerRegistroPendiente(): DatosClienteRegistro | null {
-  try {
-    const guardado = localStorage.getItem(CLAVE_REGISTRO)
-
-    if (!guardado) return null
-
-    const pendiente = JSON.parse(
-      guardado
-    ) as RegistroPendiente
-
-    if (
-      !pendiente.datos ||
-      !pendiente.vence ||
-      Date.now() > pendiente.vence
-    ) {
-      localStorage.removeItem(CLAVE_REGISTRO)
-      return null
-    }
-
-    return pendiente.datos
-  } catch {
-    localStorage.removeItem(CLAVE_REGISTRO)
-    return null
-  }
-}
 
 function RegistroPage() {
   const navigate = useNavigate()
@@ -107,99 +65,36 @@ function RegistroPage() {
   const [error, setError] = useState('')
   const [mensaje, setMensaje] = useState('')
 
+  const ocupado = useRef(false)
+
   useEffect(() => {
-    const procesarConfirmacion = async () => {
-      const fragmento = new URLSearchParams(
-        window.location.hash.slice(1)
-      )
-
-      const parametros = new URLSearchParams(
-        window.location.search
-      )
-
-      const token = fragmento.get('access_token')
-
-      const errorAuth =
-        fragmento.get('error_description') ||
-        parametros.get('error_description')
-
-      const pendiente = obtenerRegistroPendiente()
-
-      if (pendiente) {
-        setDatosCliente(pendiente)
-        setDniRegistro(pendiente.dni)
-      }
-
-      // Evitamos dejar tokens o errores en la URL.
-      if (token || errorAuth) {
-        window.history.replaceState(
-          {},
-          '',
-          window.location.pathname
-        )
-      }
-
-      if (errorAuth) {
-        setError(
-          'El enlace no pudo utilizarse. ' +
-          'Si ya confirmaste tu correo, puedes recuperar tu registro.'
-        )
-
-        setPaso(
-          pendiente
-            ? 'RECUPERAR_REGISTRO'
-            : 'VALIDAR_DNI'
-        )
-
-        return
-      }
-
-      if (!token) {
-        if (pendiente) {
-          setPaso('VERIFICAR_CORREO')
-        }
-
-        return
-      }
-
-      if (!pendiente) {
-        setError(
-          'No encontramos los datos de tu registro pendiente.'
-        )
-        return
-      }
-
+    let vigente = true
+    const pendiente = obtenerRegistroPendiente()
+    if (pendiente) {
+      setDatosCliente(pendiente)
+      setDniRegistro(pendiente.dni)
       setPaso('VERIFICAR_CORREO')
-      setCargando(true)
-
-      try {
-        const resultado = await crearCuentaRegistro({
-          accessToken: token,
-          datosCliente: pendiente,
-        })
-
-        if (!resultado.creado) {
-          throw new Error(resultado.mensaje)
-        }
-
-        localStorage.removeItem(CLAVE_REGISTRO)
-
-        setMensaje(resultado.mensaje)
-        setPaso('FINALIZADO')
-      } catch (err) {
-        setError(
-          err instanceof Error
-            ? err.message
-            : 'No se pudo completar el registro.'
-        )
-
-        setPaso('RECUPERAR_REGISTRO')
-      } finally {
-        setCargando(false)
-      }
     }
-
-    void procesarConfirmacion()
+    const confirmacion = procesarConfirmacionRegistro()
+    if (confirmacion) {
+      setCargando(true)
+      ocupado.current = true
+      void confirmacion.then(resultado => {
+        if (!vigente) return
+        setMensaje(resultado)
+        setPaso('FINALIZADO')
+      }).catch(err => {
+        if (!vigente) return
+        setError(err instanceof Error ? err.message : 'No se pudo completar el registro.')
+        setPaso(pendiente ? 'RECUPERAR_REGISTRO' : 'VALIDAR_DNI')
+      }).finally(() => {
+        if (vigente) {
+          ocupado.current = false
+          setCargando(false)
+        }
+      })
+    }
+    return () => { vigente = false }
   }, [])
 
   const manejarDniValidado = (
@@ -214,19 +109,25 @@ function RegistroPage() {
   const manejarDatosCliente = (
     datos: DatosClienteRegistro
   ) => {
-    setDatosCliente(datos)
-    setError('')
-    setPaso('CREAR_CREDENCIALES')
+    try {
+      setDatosCliente(validarDatosCliente(datos))
+      setError('')
+      setPaso('CREAR_CREDENCIALES')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Datos inválidos.')
+    }
   }
 
   const manejarCrearCuenta = async (
     contrasena: string
   ) => {
+    if (ocupado.current) return
     if (!datosCliente) {
       setError('Completa primero tus datos personales.')
       return
     }
 
+    ocupado.current = true
     setCargando(true)
     setError('')
 
@@ -242,7 +143,7 @@ function RegistroPage() {
       setMensaje(respuesta.mensaje)
       setPaso('VERIFICAR_CORREO')
     } catch (err) {
-      localStorage.removeItem(CLAVE_REGISTRO)
+      eliminarRegistro()
 
       const mensajeError =
         err instanceof Error
@@ -252,6 +153,7 @@ function RegistroPage() {
       setError(mensajeError)
       throw new Error(mensajeError)
     } finally {
+      ocupado.current = false
       setCargando(false)
     }
   }
@@ -260,6 +162,7 @@ function RegistroPage() {
     event: FormEvent<HTMLFormElement>
   ) => {
     event.preventDefault()
+    if (ocupado.current) return
 
     if (!contrasenaRecuperacion) {
       setError('Ingresa tu contraseña.')
@@ -267,6 +170,7 @@ function RegistroPage() {
     }
 
     setError('')
+    ocupado.current = true
     setCargando(true)
 
     try {
@@ -284,6 +188,7 @@ function RegistroPage() {
           : 'No se pudo recuperar el registro.'
       )
     } finally {
+      ocupado.current = false
       setCargando(false)
     }
   }
@@ -294,6 +199,7 @@ function RegistroPage() {
         <button
           type="button"
           className="register-back"
+          disabled={cargando}
           onClick={() => navigate('/login')}
         >
           <ArrowLeft size={18} />
@@ -348,7 +254,7 @@ function RegistroPage() {
 
             <p>
               {mensaje ||
-                'Revisa tu correo y confirma tu cuenta MiDoc.'}
+                'Revisa tu correo y confirma tu cuenta MiDoc. Conserva abierta esta pestaña.'}
             </p>
 
             {datosCliente && (
@@ -362,7 +268,7 @@ function RegistroPage() {
             ) : (
               <>
                 <p>
-                  ¿Ya confirmaste tu correo, pero tu cuenta
+                  Si abriste el enlace en otra pestaña, vuelve aquí. ¿Ya confirmaste tu correo, pero tu cuenta
                   todavía no se activó?
                 </p>
 
@@ -466,7 +372,8 @@ function RegistroPage() {
             <button
               type="button"
               className="register-continue"
-              onClick={() => navigate('/login')}
+              disabled={cargando}
+          onClick={() => navigate('/login')}
             >
               Iniciar sesión
             </button>
@@ -479,7 +386,8 @@ function RegistroPage() {
 
             <button
               type="button"
-              onClick={() => navigate('/login')}
+              disabled={cargando}
+          onClick={() => navigate('/login')}
             >
               Iniciar sesión
             </button>

@@ -1,8 +1,11 @@
-
 export type EstadoRegistro =
   | 'CUENTA_ACTIVA'
   | 'CLIENTE_PREEXISTENTE'
   | 'CLIENTE_NUEVO'
+
+// ==========================================
+// VALIDACIÓN DEL DNI
+// ==========================================
 
 export interface ValidarDniRequest {
   dni: string
@@ -11,6 +14,10 @@ export interface ValidarDniRequest {
 export interface ValidarDniResponse {
   mensaje: string
 }
+
+// ==========================================
+// DATOS PERSONALES
+// ==========================================
 
 export interface DatosClienteRegistro {
   dni: string
@@ -21,6 +28,10 @@ export interface DatosClienteRegistro {
   fechaNacimiento: string
 }
 
+// ==========================================
+// CONFIRMACIÓN DE CORREO
+// ==========================================
+
 export interface EnviarCodigoRequest {
   correo: string
   contrasena: string
@@ -29,6 +40,10 @@ export interface EnviarCodigoRequest {
 export interface EnviarCodigoResponse {
   mensaje: string
 }
+
+// ==========================================
+// COMPATIBILIDAD CON VERIFICACIÓN ANTERIOR
+// ==========================================
 
 export interface VerificarCodigoRequest {
   correo: string
@@ -41,6 +56,10 @@ export interface VerificarCodigoResponse {
   accessToken: string
 }
 
+// ==========================================
+// CREACIÓN DEFINITIVA DE CUENTA
+// ==========================================
+
 export interface CrearCuentaRequest {
   accessToken: string
   datosCliente: DatosClienteRegistro
@@ -49,4 +68,13 @@ export interface CrearCuentaRequest {
 export interface CrearCuentaResponse {
   creado: boolean
   mensaje: string
+}
+
+// ==========================================
+// REGISTRO PENDIENTE
+// ==========================================
+
+export interface RegistroPendiente {
+  datos: DatosClienteRegistro
+  vence: number
 }
