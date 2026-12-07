@@ -1,288 +1,252 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
-  ArrowLeft,
-  ArrowRight,
-  CalendarDays,
-  Check,
+  CalendarPlus,
   CheckCircle2,
-  Clock3,
-  Mail,
-  MapPin,
   Search,
-  Stethoscope,
-  UserRound,
 } from 'lucide-react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import {
+  useNavigate,
+  useSearchParams,
+} from 'react-router-dom'
 
 import PromotorLayout from '../components/PromotorLayout'
+import {
+  promotorService,
+} from '../../../services/promotorService'
+
+import type {
+  ResultadoCliente,
+  Sede,
+  Especialidad,
+  DoctorDisponible,
+} from '../../../services/promotorService'
+
 import '../styles/PromotorPages.css'
 
-type Especialidad = {
-  id: number
-  nombre: string
-  duracion: number
+function fechaLima() {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Lima',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date())
 }
-
-type Doctor = {
-  id: number
-  nombre: string
-  especialidad: string
-  sede: string
-}
-
-type Disponibilidad = {
-  fecha: string
-  dia: string
-  fechaTexto: string
-  horarios: string[]
-}
-
-const especialidades: Especialidad[] = [
-  {
-    id: 1,
-    nombre: 'Medicina General',
-    duracion: 30,
-  },
-  {
-    id: 2,
-    nombre: 'Cardiología',
-    duracion: 30,
-  },
-  {
-    id: 3,
-    nombre: 'Dermatología',
-    duracion: 30,
-  },
-]
-
-const sedes = ['Pro', 'Izaguirre']
-
-const doctores: Doctor[] = [
-  {
-    id: 1,
-    nombre: 'Dra. María López',
-    especialidad: 'Medicina General',
-    sede: 'Izaguirre',
-  },
-  {
-    id: 2,
-    nombre: 'Dr. Carlos Ramírez',
-    especialidad: 'Cardiología',
-    sede: 'Pro',
-  },
-  {
-    id: 3,
-    nombre: 'Dra. Ana Torres',
-    especialidad: 'Dermatología',
-    sede: 'Pro',
-  },
-  {
-    id: 4,
-    nombre: 'Dr. Javier Mendoza',
-    especialidad: 'Cardiología',
-    sede: 'Izaguirre',
-  },
-]
-
-/*
- * DEMO VISUAL TEMPORAL.
- *
- * En backend esta información NO estará escrita manualmente.
- *
- * Flask consultará:
- * - horario_medico del doctor
- * - vigencia del horario
- * - días de la semana en los que atiende
- * - hora de inicio y fin
- * - duración de la especialidad
- * - citas ya ocupadas
- *
- * Con eso devolverá únicamente las fechas y horarios
- * realmente disponibles.
- */
-const disponibilidadDemo: Disponibilidad[] = [
-  {
-    fecha: '2026-11-03',
-    dia: 'Martes',
-    fechaTexto: '03 de noviembre',
-    horarios: [
-      '09:00 a.m.',
-      '09:30 a.m.',
-      '10:30 a.m.',
-      '11:00 a.m.',
-    ],
-  },
-  {
-    fecha: '2026-11-05',
-    dia: 'Jueves',
-    fechaTexto: '05 de noviembre',
-    horarios: [
-      '03:00 p.m.',
-      '03:30 p.m.',
-      '04:00 p.m.',
-      '04:30 p.m.',
-    ],
-  },
-  {
-    fecha: '2026-11-07',
-    dia: 'Sábado',
-    fechaTexto: '07 de noviembre',
-    horarios: [
-      '09:00 a.m.',
-      '10:00 a.m.',
-      '10:30 a.m.',
-      '11:30 a.m.',
-    ],
-  },
-  {
-    fecha: '2026-11-10',
-    dia: 'Martes',
-    fechaTexto: '10 de noviembre',
-    horarios: [
-      '09:30 a.m.',
-      '10:00 a.m.',
-      '11:00 a.m.',
-    ],
-  },
-  {
-    fecha: '2026-11-12',
-    dia: 'Jueves',
-    fechaTexto: '12 de noviembre',
-    horarios: [
-      '03:00 p.m.',
-      '03:30 p.m.',
-      '04:30 p.m.',
-    ],
-  },
-]
 
 function PromotorAgendamientoPage() {
   const navigate = useNavigate()
-  const [searchParams] = useSearchParams()
+  const [params] = useSearchParams()
 
-  const consultaInicial = searchParams.get('consulta') ?? ''
-  const dniInicial = searchParams.get('dni') ?? ''
-
-  const [consulta, setConsulta] = useState(consultaInicial)
-  const [dni, setDni] = useState(dniInicial)
-
-  const [clienteIdentificado, setClienteIdentificado] =
-    useState(Boolean(consultaInicial && dniInicial))
-
-  const [especialidad, setEspecialidad] = useState('')
-  const [sede, setSede] = useState('')
-  const [doctor, setDoctor] = useState<Doctor | null>(null)
-  const [fecha, setFecha] = useState('')
-  const [hora, setHora] = useState('')
-  const [confirmado, setConfirmado] = useState(false)
-
-  const doctoresDisponibles = useMemo(() => {
-    return doctores.filter(
-      (item) =>
-        item.especialidad === especialidad &&
-        item.sede === sede,
-    )
-  }, [especialidad, sede])
-
-  const especialidadSeleccionada = especialidades.find(
-    (item) => item.nombre === especialidad,
+  const [dni, setDni] = useState(
+    params.get('dni') ?? ''
   )
 
-  const fechaSeleccionada = disponibilidadDemo.find(
-    (item) => item.fecha === fecha,
-  )
+  const [cliente, setCliente] =
+    useState<ResultadoCliente | null>(null)
 
-  const buscarConsulta = () => {
-    if (!dni.trim() || !consulta.trim()) return
+  const [sedes, setSedes] = useState<Sede[]>([])
+  const [especialidades, setEspecialidades] =
+    useState<Especialidad[]>([])
 
-    /*
-     * DEMO VISUAL.
-     *
-     * Backend verificará:
-     * - existencia del cliente
-     * - que la consulta pertenezca al cliente
-     * - que esté DISPONIBLE
-     * - que siga vigente
-     * - reglas de pago aplicables
-     */
-    setClienteIdentificado(true)
+  const [doctores, setDoctores] =
+    useState<DoctorDisponible[]>([])
+
+  const [idConsulta, setIdConsulta] =
+    useState(Number(params.get('consulta')) || 0)
+
+  const [idSede, setIdSede] = useState(0)
+
+  const [idEspecialidad, setIdEspecialidad] =
+    useState(0)
+
+  const [fecha, setFecha] = useState(fechaLima)
+
+  const [seleccion, setSeleccion] = useState<{
+    idDoctor: number
+    nombreDoctor: string
+    fechaInicio: string
+    hora: string
+  } | null>(null)
+
+  const [cargando, setCargando] = useState(false)
+  const [error, setError] = useState('')
+  const [mensaje, setMensaje] = useState('')
+  const [busquedaRealizada, setBusquedaRealizada] =
+    useState(false)
+
+  const [idCita, setIdCita] =
+    useState<number | null>(null)
+
+  useEffect(() => {
+    let vigente = true
+
+    promotorService.listarSedes()
+      .then((datos) => {
+        if (vigente) setSedes(datos)
+      })
+      .catch((e: Error) => {
+        if (vigente) setError(e.message)
+      })
+
+    return () => {
+      vigente = false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!idSede) return
+
+    let vigente = true
+
+    promotorService.listarEspecialidades(idSede)
+      .then((datos) => {
+        if (vigente) setEspecialidades(datos)
+      })
+      .catch((e: Error) => {
+        if (vigente) setError(e.message)
+      })
+
+    return () => {
+      vigente = false
+    }
+  }, [idSede])
+
+  function limpiarHorarios() {
+    setDoctores([])
+    setSeleccion(null)
+    setBusquedaRealizada(false)
   }
 
-  const limpiarDesdeEspecialidad = (
-    nuevaEspecialidad: string,
-  ) => {
-    setEspecialidad(nuevaEspecialidad)
-    setSede('')
-    setDoctor(null)
-    setFecha('')
-    setHora('')
-  }
+  async function buscarCliente() {
+    setError('')
+    setCliente(null)
+    limpiarHorarios()
 
-  const limpiarDesdeSede = (nuevaSede: string) => {
-    setSede(nuevaSede)
-    setDoctor(null)
-    setFecha('')
-    setHora('')
-  }
-
-  const seleccionarDoctor = (nuevoDoctor: Doctor) => {
-    setDoctor(nuevoDoctor)
-    setFecha('')
-    setHora('')
-  }
-
-  const seleccionarHorario = (
-    nuevaFecha: string,
-    nuevaHora: string,
-  ) => {
-    setFecha(nuevaFecha)
-    setHora(nuevaHora)
-  }
-
-  const confirmarAgendamiento = () => {
-    if (
-      !clienteIdentificado ||
-      !especialidad ||
-      !sede ||
-      !doctor ||
-      !fecha ||
-      !hora
-    ) {
+    if (!/^\d{8}$/.test(dni)) {
+      setError('Ingresa un DNI válido.')
       return
     }
 
-    /*
-     * BACKEND FUTURO:
-     *
-     * 1. Validar cliente y consulta.
-     * 2. Validar que la consulta siga vigente.
-     * 3. Validar nuevamente disponibilidad del doctor.
-     * 4. Validar que el horario no haya sido ocupado.
-     * 5. Crear cita.
-     * 6. Cambiar consulta DISPONIBLE -> AGENDADA.
-     * 7. Registrar quién realizó el agendamiento.
-     * 8. Enviar correo de confirmación.
-     *
-     * La disponibilidad se vuelve a comprobar al confirmar
-     * para evitar que dos personas reserven el mismo horario.
-     */
+    setCargando(true)
 
-    setConfirmado(true)
+    try {
+      const datos =
+        await promotorService.buscarCliente(dni)
+
+      setCliente(datos)
+
+      const disponibles = datos.consultas.filter(
+        (c) => c.estado_consulta === 'DISPONIBLE'
+      )
+
+      setIdConsulta((actual) =>
+        disponibles.some(
+          (c) => c.id_consulta === actual
+        )
+          ? actual
+          : disponibles[0]?.id_consulta ?? 0
+      )
+    } catch (e) {
+      setError(
+        e instanceof Error
+          ? e.message
+          : 'No se encontró al cliente.'
+      )
+    } finally {
+      setCargando(false)
+    }
   }
 
-  const nuevoAgendamiento = () => {
-    setConfirmado(false)
-    setConsulta('')
-    setDni('')
-    setClienteIdentificado(false)
-    setEspecialidad('')
-    setSede('')
-    setDoctor(null)
-    setFecha('')
-    setHora('')
+  const consulta = cliente?.consultas.find(
+    (c) => c.id_consulta === idConsulta
+  )
+
+  async function buscarHorarios() {
+    setError('')
+    limpiarHorarios()
+
+    if (
+      !consulta ||
+      !idSede ||
+      !idEspecialidad ||
+      !fecha
+    ) {
+      setError(
+        'Completa todos los datos del agendamiento.'
+      )
+      return
+    }
+
+    if (
+      fecha < fechaLima() ||
+      fecha > consulta.fecha_vencimiento.slice(0, 10)
+    ) {
+      setError(
+        'La fecha debe estar dentro de la vigencia de la consulta.'
+      )
+      return
+    }
+
+    setCargando(true)
+
+    try {
+      setDoctores(
+        await promotorService.obtenerDisponibilidad(
+          idSede,
+          idEspecialidad,
+          fecha
+        )
+      )
+
+      setBusquedaRealizada(true)
+    } catch (e) {
+      setError(
+        e instanceof Error
+          ? e.message
+          : 'No se pudo obtener la disponibilidad.'
+      )
+    } finally {
+      setCargando(false)
+    }
   }
 
-  if (confirmado && doctor) {
+  async function confirmarCita() {
+    if (!seleccion || !consulta || cargando) return
+
+    setError('')
+    setCargando(true)
+
+    try {
+      const resultado =
+        await promotorService.agendar(
+          consulta.id_consulta,
+          seleccion.idDoctor,
+          seleccion.fechaInicio
+        )
+
+      if (!resultado.exito || !resultado.id_cita) {
+        throw new Error(
+          resultado.mensaje ??
+          'No se pudo confirmar la cita.'
+        )
+      }
+
+      setIdCita(resultado.id_cita)
+
+      setMensaje(
+        'La cita fue registrada correctamente.'
+      )
+    } catch (e) {
+      setError(
+        e instanceof Error
+          ? e.message
+          : 'No se pudo registrar la cita.'
+      )
+    } finally {
+      setCargando(false)
+    }
+  }
+
+  if (idCita !== null) {
     return (
       <PromotorLayout>
         <div className="promotor-page">
@@ -291,93 +255,33 @@ function PromotorAgendamientoPage() {
               <CheckCircle2 size={34} />
             </div>
 
-            <span>Agendamiento completado</span>
+            <h1>Cita agendada</h1>
+            <p>{mensaje}</p>
+            <p>Cita N.º {idCita}</p>
+            <p>{seleccion?.nombreDoctor}</p>
+            <p>{fecha} — {seleccion?.hora}</p>
 
-            <h1>Cita registrada correctamente</h1>
+            {consulta?.estado_pago === 'PENDIENTE' && (
+              <p>
+                El pago debe completarse antes
+                de la atención.
+              </p>
+            )}
 
             <p>
-              La consulta <strong>#{consulta}</strong> del cliente
-              fue agendada correctamente.
+              El cliente debe llegar 20 minutos antes.
             </p>
 
-            <div className="promotor-confirmation-summary">
-              <div>
-                <Stethoscope size={16} />
-                <span>Especialidad</span>
-                <strong>{especialidad}</strong>
-              </div>
-
-              <div>
-                <UserRound size={16} />
-                <span>Médico</span>
-                <strong>{doctor.nombre}</strong>
-              </div>
-
-              <div>
-                <MapPin size={16} />
-                <span>Sede</span>
-                <strong>{sede}</strong>
-              </div>
-
-              <div>
-                <CalendarDays size={16} />
-                <span>Fecha</span>
-                <strong>
-                  {fechaSeleccionada
-                    ? `${fechaSeleccionada.dia}, ${fechaSeleccionada.fechaTexto}`
-                    : fecha}
-                </strong>
-              </div>
-
-              <div>
-                <Clock3 size={16} />
-                <span>Hora</span>
-                <strong>{hora}</strong>
-              </div>
-
-              <div>
-                <Clock3 size={16} />
-                <span>Duración</span>
-                <strong>
-                  {especialidadSeleccionada?.duracion ?? 30} min
-                </strong>
-              </div>
-            </div>
-
-            <div className="promotor-email-message">
-              <Mail size={18} />
-
-              <div>
-                <strong>
-                  Confirmación por correo electrónico
-                </strong>
-
-                <span>
-                  El cliente recibirá los datos de su cita en el
-                  correo registrado.
-                </span>
-              </div>
-            </div>
-
-            <div className="promotor-success-actions">
-              <button
-                type="button"
-                className="promotor-secondary-button"
-                onClick={() =>
-                  navigate('/promotor/consultas')
-                }
-              >
-                Ver consultas
-              </button>
-
-              <button
-                type="button"
-                className="promotor-primary-button"
-                onClick={nuevoAgendamiento}
-              >
-                Nuevo agendamiento
-              </button>
-            </div>
+            <button
+              className="promotor-primary-button"
+              onClick={() =>
+                navigate(
+                  `/promotor/consultas?dni=${dni}`
+                )
+              }
+            >
+              Ver consultas
+            </button>
           </section>
         </div>
       </PromotorLayout>
@@ -389,473 +293,355 @@ function PromotorAgendamientoPage() {
       <div className="promotor-page">
         <section className="promotor-heading">
           <div>
-            <span>Asistencia al cliente</span>
-
-            <h1>Agendamiento</h1>
-
+            <span>Gestión de citas</span>
+            <h1>Agendar cita</h1>
             <p>
-              Programa una cita para una consulta adquirida por el
-              cliente.
+              Selecciona una consulta y un horario
+              médico disponible.
             </p>
+          </div>
+
+          <div className="promotor-heading-icon">
+            <CalendarPlus size={25} />
           </div>
         </section>
 
-        <div className="promotor-booking-layout">
-          <div className="promotor-booking-main">
-            <section className="promotor-section-card">
-              <div className="promotor-step-heading">
-                <div className="promotor-step-number">1</div>
+        {error && (
+          <section
+            className="promotor-section-card"
+            role="alert"
+          >
+            {error}
+          </section>
+        )}
 
-                <div>
-                  <span>Consulta adquirida</span>
-                  <h2>Identificar consulta</h2>
-                </div>
-              </div>
-
-              <div className="promotor-identify-grid">
-                <label>
-                  DNI del cliente
-
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={8}
-                    value={dni}
-                    onChange={(event) => {
-                      setDni(
-                        event.target.value.replace(/\D/g, ''),
-                      )
-                      setClienteIdentificado(false)
-                    }}
-                    placeholder="8 dígitos"
-                  />
-                </label>
-
-                <label>
-                  Número de consulta
-
-                  <input
-                    type="text"
-                    value={consulta}
-                    onChange={(event) => {
-                      setConsulta(event.target.value)
-                      setClienteIdentificado(false)
-                    }}
-                    placeholder="Ej. 001"
-                  />
-                </label>
-
-                <button
-                  type="button"
-                  className="promotor-primary-button"
-                  onClick={buscarConsulta}
-                >
-                  <Search size={15} />
-                  Buscar
-                </button>
-              </div>
-
-              {clienteIdentificado && (
-                <div className="promotor-client-found">
-                  <div>
-                    <span>Consulta disponible</span>
-
-                    <strong>
-                      María Fernanda López García
-                    </strong>
-
-                    <p>
-                      DNI {dni} · Consulta #{consulta}
-                    </p>
-                  </div>
-
-                  <CheckCircle2 size={22} />
-                </div>
-              )}
-            </section>
-
-            {clienteIdentificado && (
-              <>
-                <section className="promotor-section-card">
-                  <div className="promotor-step-heading">
-                    <div className="promotor-step-number">
-                      2
-                    </div>
-
-                    <div>
-                      <span>Atención médica</span>
-                      <h2>Seleccionar especialidad</h2>
-                    </div>
-                  </div>
-
-                  <div className="promotor-choice-grid">
-                    {especialidades.map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        className={
-                          especialidad === item.nombre
-                            ? 'selected'
-                            : ''
-                        }
-                        onClick={() =>
-                          limpiarDesdeEspecialidad(
-                            item.nombre,
-                          )
-                        }
-                      >
-                        <Stethoscope size={19} />
-
-                        <div>
-                          <strong>{item.nombre}</strong>
-
-                          <span>
-                            Duración aproximada:{' '}
-                            {item.duracion} min
-                          </span>
-                        </div>
-
-                        {especialidad === item.nombre && (
-                          <Check size={17} />
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                </section>
-
-                {especialidad && (
-                  <section className="promotor-section-card">
-                    <div className="promotor-step-heading">
-                      <div className="promotor-step-number">
-                        3
-                      </div>
-
-                      <div>
-                        <span>Ubicación</span>
-                        <h2>Seleccionar sede</h2>
-                      </div>
-                    </div>
-
-                    <div className="promotor-choice-grid two">
-                      {sedes.map((item) => (
-                        <button
-                          key={item}
-                          type="button"
-                          className={
-                            sede === item ? 'selected' : ''
-                          }
-                          onClick={() =>
-                            limpiarDesdeSede(item)
-                          }
-                        >
-                          <MapPin size={19} />
-
-                          <div>
-                            <strong>Sede {item}</strong>
-
-                            <span>
-                              Consultar médicos disponibles
-                            </span>
-                          </div>
-
-                          {sede === item && (
-                            <Check size={17} />
-                          )}
-                        </button>
-                      ))}
-                    </div>
-                  </section>
-                )}
-
-                {especialidad && sede && (
-                  <section className="promotor-section-card">
-                    <div className="promotor-step-heading">
-                      <div className="promotor-step-number">
-                        4
-                      </div>
-
-                      <div>
-                        <span>Profesional</span>
-                        <h2>Seleccionar médico</h2>
-                      </div>
-                    </div>
-
-                    {doctoresDisponibles.length > 0 ? (
-                      <div className="promotor-doctor-grid">
-                        {doctoresDisponibles.map(
-                          (item) => (
-                            <button
-                              key={item.id}
-                              type="button"
-                              className={
-                                doctor?.id === item.id
-                                  ? 'selected'
-                                  : ''
-                              }
-                              onClick={() =>
-                                seleccionarDoctor(item)
-                              }
-                            >
-                              <div className="promotor-doctor-avatar">
-                                <UserRound size={20} />
-                              </div>
-
-                              <div>
-                                <strong>
-                                  {item.nombre}
-                                </strong>
-
-                                <span>
-                                  {item.especialidad}
-                                </span>
-
-                                <small>
-                                  Sede {item.sede}
-                                </small>
-                              </div>
-
-                              {doctor?.id === item.id && (
-                                <Check size={17} />
-                              )}
-                            </button>
-                          ),
-                        )}
-                      </div>
-                    ) : (
-                      <div className="promotor-empty">
-                        <UserRound size={27} />
-
-                        <strong>
-                          No hay médicos disponibles
-                        </strong>
-
-                        <span>
-                          Prueba seleccionando otra sede.
-                        </span>
-                      </div>
-                    )}
-                  </section>
-                )}
-
-                {doctor && (
-                  <section className="promotor-section-card">
-                    <div className="promotor-step-heading">
-                      <div className="promotor-step-number">
-                        5
-                      </div>
-
-                      <div>
-                        <span>
-                          Disponibilidad del médico
-                        </span>
-
-                        <h2>
-                          Seleccionar fecha y horario
-                        </h2>
-                      </div>
-                    </div>
-
-                    <div className="promotor-doctor-schedule-info">
-                      <CalendarDays size={18} />
-
-                      <div>
-                        <strong>
-                          Próximas fechas disponibles
-                        </strong>
-
-                        <span>
-                          Se muestran únicamente los días en
-                          los que {doctor.nombre} tiene
-                          atención y cuenta con horarios
-                          disponibles.
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="promotor-availability-list">
-                      {disponibilidadDemo.map(
-                        (disponibilidad) => (
-                          <article
-                            key={disponibilidad.fecha}
-                            className={`promotor-availability-day ${
-                              fecha ===
-                              disponibilidad.fecha
-                                ? 'selected'
-                                : ''
-                            }`}
-                          >
-                            <div className="promotor-availability-date">
-                              <div className="promotor-date-box">
-                                <span>
-                                  {disponibilidad.dia.slice(
-                                    0,
-                                    3,
-                                  )}
-                                </span>
-
-                                <strong>
-                                  {disponibilidad.fechaTexto.slice(
-                                    0,
-                                    2,
-                                  )}
-                                </strong>
-                              </div>
-
-                              <div>
-                                <strong>
-                                  {disponibilidad.dia}
-                                </strong>
-
-                                <span>
-                                  {
-                                    disponibilidad.fechaTexto
-                                  }
-                                </span>
-                              </div>
-                            </div>
-
-                            <div className="promotor-availability-times">
-                              {disponibilidad.horarios.map(
-                                (horarioDisponible) => {
-                                  const seleccionado =
-                                    fecha ===
-                                      disponibilidad.fecha &&
-                                    hora ===
-                                      horarioDisponible
-
-                                  return (
-                                    <button
-                                      key={
-                                        horarioDisponible
-                                      }
-                                      type="button"
-                                      className={
-                                        seleccionado
-                                          ? 'selected'
-                                          : ''
-                                      }
-                                      onClick={() =>
-                                        seleccionarHorario(
-                                          disponibilidad.fecha,
-                                          horarioDisponible,
-                                        )
-                                      }
-                                    >
-                                      <Clock3 size={13} />
-
-                                      {
-                                        horarioDisponible
-                                      }
-                                    </button>
-                                  )
-                                },
-                              )}
-                            </div>
-                          </article>
-                        ),
-                      )}
-                    </div>
-
-                    <div className="promotor-demo-note">
-                      Esta disponibilidad es temporal para el
-                      diseño. En la versión final, Flask
-                      consultará el horario vigente del médico
-                      y excluirá automáticamente las citas que
-                      ya estén ocupadas.
-                    </div>
-                  </section>
-                )}
-              </>
-            )}
+        <section className="promotor-section-card">
+          <div className="promotor-section-heading">
+            <span>Paso 1</span>
+            <h2>Identificar cliente</h2>
           </div>
 
-          <aside className="promotor-booking-summary">
-            <span>Resumen</span>
-
-            <h2>Datos de la cita</h2>
-
-            <div className="promotor-summary-line">
-              <span>Consulta</span>
-
-              <strong>
-                {consulta ? `#${consulta}` : '—'}
-              </strong>
-            </div>
-
-            <div className="promotor-summary-line">
-              <span>DNI</span>
-              <strong>{dni || '—'}</strong>
-            </div>
-
-            <div className="promotor-summary-line">
-              <span>Especialidad</span>
-              <strong>{especialidad || '—'}</strong>
-            </div>
-
-            <div className="promotor-summary-line">
-              <span>Sede</span>
-              <strong>{sede || '—'}</strong>
-            </div>
-
-            <div className="promotor-summary-line">
-              <span>Médico</span>
-              <strong>{doctor?.nombre || '—'}</strong>
-            </div>
-
-            <div className="promotor-summary-line">
-              <span>Fecha</span>
-
-              <strong>
-                {fechaSeleccionada
-                  ? `${fechaSeleccionada.dia}, ${fechaSeleccionada.fechaTexto}`
-                  : '—'}
-              </strong>
-            </div>
-
-            <div className="promotor-summary-line">
-              <span>Hora</span>
-              <strong>{hora || '—'}</strong>
-            </div>
-
-            <div className="promotor-summary-line">
-              <span>Duración</span>
-
-              <strong>
-                {especialidadSeleccionada
-                  ? `${especialidadSeleccionada.duracion} min`
-                  : '—'}
-              </strong>
-            </div>
+          <form
+            className="promotor-dni-search compact"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void buscarCliente()
+            }}
+          >
+            <input
+              value={dni}
+              maxLength={8}
+              inputMode="numeric"
+              placeholder="DNI del cliente"
+              aria-label="DNI del cliente"
+              disabled={cargando}
+              onChange={(e) => {
+                setDni(
+                  e.target.value.replace(/\D/g, '')
+                )
+                setCliente(null)
+                setIdConsulta(0)
+                limpiarHorarios()
+              }}
+            />
 
             <button
-              type="button"
-              className="promotor-primary-button large"
-              disabled={
-                !clienteIdentificado ||
-                !especialidad ||
-                !sede ||
-                !doctor ||
-                !fecha ||
-                !hora
-              }
-              onClick={confirmarAgendamiento}
+              type="submit"
+              disabled={cargando}
             >
-              Confirmar agendamiento
-              <ArrowRight size={16} />
+              <Search size={17} />
+              Buscar cliente
             </button>
+          </form>
 
-            <button
-              type="button"
-              className="promotor-back-button"
-              onClick={() =>
-                navigate('/promotor/consultas')
-              }
-            >
-              <ArrowLeft size={14} />
-              Volver a consultas
-            </button>
-          </aside>
-        </div>
+          {cliente && (
+            <div className="promotor-client-found">
+              <strong>
+                {cliente.cliente.usuario.nombres}{' '}
+                {cliente.cliente.usuario.apellidos}
+              </strong>
+
+              <CheckCircle2 size={22} />
+            </div>
+          )}
+        </section>
+
+        {cliente && (
+          <section className="promotor-section-card">
+            <div className="promotor-section-heading">
+              <span>Paso 2</span>
+              <h2>Seleccionar consulta</h2>
+            </div>
+
+            <div className="promotor-form-grid">
+              <label>
+                Consulta disponible
+
+                <select
+                  value={idConsulta}
+                  disabled={cargando}
+                  onChange={(e) => {
+                    setIdConsulta(Number(e.target.value))
+                    limpiarHorarios()
+                  }}
+                >
+                  <option value={0}>
+                    Selecciona una consulta
+                  </option>
+
+                  {cliente.consultas
+                    .filter(
+                      (c) =>
+                        c.estado_consulta === 'DISPONIBLE'
+                    )
+                    .map((c) => (
+                      <option
+                        key={c.id_consulta}
+                        value={c.id_consulta}
+                      >
+                        #{c.id_consulta} — S/{' '}
+                        {Number(c.precio).toFixed(2)}
+                        {' — '}{c.estado_pago}
+                      </option>
+                    ))}
+                </select>
+              </label>
+
+              {consulta && (
+                <label>
+                  Vigencia hasta
+                  <input
+                    value={consulta.fecha_vencimiento}
+                    readOnly
+                  />
+                </label>
+              )}
+            </div>
+
+            {consulta?.estado_pago === 'PENDIENTE' && (
+              <p className="promotor-purchase-note">
+                Pago pendiente. Debe completarse antes
+                de la atención médica.
+              </p>
+            )}
+          </section>
+        )}
+
+        {consulta && (
+          <>
+            <section className="promotor-section-card">
+              <div className="promotor-section-heading">
+                <span>Paso 3</span>
+                <h2>Buscar disponibilidad</h2>
+              </div>
+
+              <div className="promotor-form-grid">
+                <label>
+                  Sede
+
+                  <select
+                    value={idSede}
+                    disabled={cargando}
+                    onChange={(e) => {
+                      setIdSede(Number(e.target.value))
+                      setIdEspecialidad(0)
+                      setEspecialidades([])
+                      limpiarHorarios()
+                    }}
+                  >
+                    <option value={0}>
+                      Selecciona una sede
+                    </option>
+
+                    {sedes.map((s) => (
+                      <option
+                        key={s.id_sede}
+                        value={s.id_sede}
+                      >
+                        {s.nombre}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label>
+                  Especialidad
+
+                  <select
+                    value={idEspecialidad}
+                    disabled={!idSede || cargando}
+                    onChange={(e) => {
+                      setIdEspecialidad(
+                        Number(e.target.value)
+                      )
+                      limpiarHorarios()
+                    }}
+                  >
+                    <option value={0}>
+                      Selecciona una especialidad
+                    </option>
+
+                    {especialidades.map((e) => (
+                      <option
+                        key={e.id_especialidad}
+                        value={e.id_especialidad}
+                      >
+                        {e.nombre}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label>
+                  Fecha de atención
+
+                  <input
+                    type="date"
+                    value={fecha}
+                    min={fechaLima()}
+                    max={
+                      consulta.fecha_vencimiento.slice(0, 10)
+                    }
+                    disabled={cargando}
+                    onChange={(e) => {
+                      setFecha(e.target.value)
+                      limpiarHorarios()
+                    }}
+                  />
+                </label>
+              </div>
+
+              <button
+                className="promotor-primary-button"
+                disabled={
+                  cargando ||
+                  !idSede ||
+                  !idEspecialidad
+                }
+                onClick={buscarHorarios}
+              >
+                <Search size={17} />
+                Buscar horarios
+              </button>
+            </section>
+
+            {busquedaRealizada && (
+              <section className="promotor-section-card">
+                <div className="promotor-section-heading">
+                  <span>Paso 4</span>
+                  <h2>Horarios disponibles</h2>
+                </div>
+
+                {doctores.every(
+                  (d) => d.horarios.length === 0
+                ) && (
+                  <p>
+                    No existen horarios disponibles
+                    para la fecha seleccionada.
+                  </p>
+                )}
+
+                {doctores.map((doctor) => (
+                  <section
+                    key={doctor.idDoctor}
+                    className="promotor-section-card"
+                  >
+                    <h3>{doctor.nombreDoctor}</h3>
+                    <p>{doctor.especialidad}</p>
+
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        gap: 8,
+                      }}
+                    >
+                      {doctor.horarios.map((h) => {
+                        const activo =
+                          seleccion?.idDoctor ===
+                            doctor.idDoctor &&
+                          seleccion.fechaInicio ===
+                            h.fechaInicio
+
+                        return (
+                          <button
+                            key={h.fechaInicio}
+                            type="button"
+                            aria-pressed={activo}
+                            disabled={cargando}
+                            className={
+                              activo
+                                ? 'promotor-primary-button'
+                                : 'promotor-secondary-button'
+                            }
+                            onClick={() =>
+                              setSeleccion({
+                                idDoctor: doctor.idDoctor,
+                                nombreDoctor:
+                                  doctor.nombreDoctor,
+                                fechaInicio: h.fechaInicio,
+                                hora: h.hora,
+                              })
+                            }
+                          >
+                            {h.hora}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </section>
+                ))}
+              </section>
+            )}
+
+            {seleccion && (
+              <section className="promotor-section-card">
+                <div className="promotor-section-heading">
+                  <span>Paso 5</span>
+                  <h2>Confirmar cita</h2>
+                </div>
+
+                <p>
+                  Médico: {seleccion.nombreDoctor}
+                </p>
+                <p>
+                  Fecha: {fecha} — {seleccion.hora}
+                </p>
+                <p>
+                  Sede: {
+                    sedes.find(
+                      (s) => s.id_sede === idSede
+                    )?.nombre
+                  }
+                </p>
+
+                <p>
+                  Especialidad: {
+                    especialidades.find(
+                      (e) =>
+                        e.id_especialidad === idEspecialidad
+                    )?.nombre
+                  }
+                </p>
+
+                <p>
+                  Consulta N.º {idConsulta}
+                </p>
+
+                <button
+                  className="promotor-primary-button large"
+                  disabled={cargando}
+                  onClick={confirmarCita}
+                >
+                  <CalendarPlus size={17} />
+                  {cargando
+                    ? 'Registrando...'
+                    : 'Confirmar agendamiento'}
+                </button>
+              </section>
+            )}
+          </>
+        )}
       </div>
     </PromotorLayout>
   )

@@ -1,1218 +1,1036 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   ArrowLeft,
-  ArrowRight,
   CalendarDays,
-  Check,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   Clock3,
-  Mail,
   MapPin,
-  RefreshCw,
+  Search,
   Stethoscope,
-  UserRound,
 } from 'lucide-react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+
+import {
+  useNavigate,
+  useSearchParams,
+} from 'react-router-dom'
 
 import ClienteLayout from '../components/ClienteLayout'
+
+import {
+  clienteService,
+  fechaActualLima,
+  formatearFecha,
+  formatearHora,
+} from '../../../services/clienteService'
+
+import type {
+  CitaCliente,
+} from '../../../services/clienteService'
+
+import type {
+  Consulta,
+  Sede,
+  Especialidad,
+  DoctorDisponible,
+  HorarioDisponible,
+} from '../../../services/promotorService'
+
 import '../styles/ClienteDisponibilidadPage.css'
-
-type MedicoDemo = {
-  id: number
-  nombre: string
-  especialidad: string
-  sede: string
-  iniciales: string
-  horario: string
-  duracion: number
-}
-
-type FechaDemo = {
-  id: number
-  diaSemana: string
-  dia: string
-  mes: string
-  disponible: boolean
-}
-
-type HorarioDemo = {
-  hora: string
-  disponible: boolean
-}
-
-type CitaActualDemo = {
-  consultaId: string
-  especialidad: string
-  medico: string
-  sede: string
-  fecha: string
-  hora: string
-  duracion: number
-  reprogramacionesCliente: number
-}
-
-/*
- * TODO TEMPORAL
- */
-
-const medicosDemo: MedicoDemo[] = [
-  {
-    id: 1,
-    nombre: 'Dra. María López',
-    especialidad: 'Dermatología',
-    sede: 'Pro',
-    iniciales: 'ML',
-    horario: '9:00 a. m. - 5:00 p. m.',
-    duracion: 30,
-  },
-  {
-    id: 2,
-    nombre: 'Dr. Carlos Ramírez',
-    especialidad: 'Dermatología',
-    sede: 'Pro',
-    iniciales: 'CR',
-    horario: '8:00 a. m. - 1:00 p. m.',
-    duracion: 30,
-  },
-  {
-    id: 3,
-    nombre: 'Dra. Ana Torres',
-    especialidad: 'Dermatología',
-    sede: 'Pro',
-    iniciales: 'AT',
-    horario: '10:00 a. m. - 6:00 p. m.',
-    duracion: 30,
-  },
-]
-
-const fechasDemo: FechaDemo[] = [
-  {
-    id: 1,
-    diaSemana: 'Lun',
-    dia: '02',
-    mes: 'nov.',
-    disponible: true,
-  },
-  {
-    id: 2,
-    diaSemana: 'Mar',
-    dia: '03',
-    mes: 'nov.',
-    disponible: true,
-  },
-  {
-    id: 3,
-    diaSemana: 'Mié',
-    dia: '04',
-    mes: 'nov.',
-    disponible: true,
-  },
-  {
-    id: 4,
-    diaSemana: 'Jue',
-    dia: '05',
-    mes: 'nov.',
-    disponible: true,
-  },
-  {
-    id: 5,
-    diaSemana: 'Vie',
-    dia: '06',
-    mes: 'nov.',
-    disponible: true,
-  },
-]
-
-const horariosDemo: HorarioDemo[] = [
-  { hora: '8:00 a. m.', disponible: false },
-  { hora: '8:30 a. m.', disponible: false },
-  { hora: '9:00 a. m.', disponible: true },
-  { hora: '9:30 a. m.', disponible: true },
-  { hora: '10:00 a. m.', disponible: true },
-  { hora: '10:30 a. m.', disponible: true },
-  { hora: '11:00 a. m.', disponible: true },
-  { hora: '11:30 a. m.', disponible: true },
-  { hora: '12:00 p. m.', disponible: false },
-  { hora: '12:30 p. m.', disponible: false },
-  { hora: '3:00 p. m.', disponible: true },
-  { hora: '3:30 p. m.', disponible: true },
-  { hora: '4:00 p. m.', disponible: true },
-  { hora: '4:30 p. m.', disponible: true },
-  { hora: '5:00 p. m.', disponible: false },
-  { hora: '5:30 p. m.', disponible: false },
-]
-
-const citasActualesDemo: Record<string, CitaActualDemo> = {
-  '003': {
-    consultaId: '003',
-    especialidad: 'Cardiología',
-    medico: 'Dr. Carlos Ramírez',
-    sede: 'Pro',
-    fecha: '28/10/2026',
-    hora: '10:30 a. m.',
-    duracion: 30,
-    reprogramacionesCliente: 1,
-  },
-}
+import '../styles/ClienteConsultasPage.css'
 
 function ClienteDisponibilidadPage() {
   const navigate = useNavigate()
-  const [searchParams] = useSearchParams()
+  const [params] = useSearchParams()
 
-  const consultaId = searchParams.get('consulta')
-  const modo = searchParams.get('modo')
+  const esReprogramacion =
+    params.get('modo') === 'reprogramar'
 
-  const esReprogramacion = modo === 'reprogramar'
+  const consultaParam =
+    Number(params.get('consulta')) || 0
 
-  const citaActual =
-    esReprogramacion && consultaId
-      ? citasActualesDemo[consultaId]
-      : null
+  const citaParam =
+    Number(params.get('cita')) || 0
 
-  const [especialidad, setEspecialidad] = useState(
-    citaActual?.especialidad ?? 'Dermatología',
-  )
+  const [consultas, setConsultas] =
+    useState<Consulta[]>([])
 
-  const [sede, setSede] = useState(
-    citaActual?.sede ?? 'Pro',
-  )
+  const [citaActual, setCitaActual] =
+    useState<CitaCliente | null>(null)
 
-  const [medicoSeleccionado, setMedicoSeleccionado] =
-    useState<number>(1)
+  const [idConsulta, setIdConsulta] =
+    useState(consultaParam)
 
-  const [fechaSeleccionada, setFechaSeleccionada] =
-    useState<number>(3)
+  const [sedes, setSedes] =
+    useState<Sede[]>([])
 
-  const [horaSeleccionada, setHoraSeleccionada] =
-    useState<string | null>(null)
+  const [especialidades, setEspecialidades] =
+    useState<Especialidad[]>([])
+
+  const [doctores, setDoctores] =
+    useState<DoctorDisponible[]>([])
+
+  const [idSede, setIdSede] =
+    useState(0)
+
+  const [idEspecialidad, setIdEspecialidad] =
+    useState(0)
+
+  const [fecha, setFecha] =
+    useState(fechaActualLima)
+
+  const [seleccion, setSeleccion] =
+    useState<{
+      doctor: DoctorDisponible
+      horario: HorarioDisponible
+    } | null>(null)
+
+  const [motivo, setMotivo] =
+    useState('')
+
+  const [cargando, setCargando] =
+    useState(true)
+
+  const [error, setError] =
+    useState('')
+
+  const [busquedaRealizada, setBusquedaRealizada] =
+    useState(false)
 
   const [mostrarConfirmacion, setMostrarConfirmacion] =
     useState(false)
 
-  const [citaConfirmada, setCitaConfirmada] =
+  const [confirmada, setConfirmada] =
     useState(false)
 
-  const medicoActual =
-    medicosDemo.find(
-      (medico) => medico.id === medicoSeleccionado,
-    ) ?? medicosDemo[0]
+  const [idCitaConfirmada, setIdCitaConfirmada] =
+    useState<number | null>(null)
 
-  const fechaActual =
-    fechasDemo.find(
-      (fecha) => fecha.id === fechaSeleccionada,
-    ) ?? fechasDemo[0]
+  useEffect(() => {
+    let vigente = true
 
-  const cambiarMedico = (idMedico: number) => {
-    setMedicoSeleccionado(idMedico)
-    setHoraSeleccionada(null)
+    Promise.all([
+      clienteService.listarConsultas(),
+      clienteService.listarSedes(),
+      clienteService.listarCitas(),
+    ])
+      .then(([datosConsultas, datosSedes, citas]) => {
+        if (!vigente) return
+
+        setConsultas(datosConsultas)
+        setSedes(datosSedes)
+
+        if (esReprogramacion) {
+          const actual = citas.find(
+            (c) =>
+              c.estado === 'AGENDADA' &&
+              (
+                citaParam
+                  ? c.id_cita === citaParam
+                  : c.id_consulta === consultaParam
+              )
+          )
+
+          if (!actual) {
+            throw new Error(
+              'No se encontró una cita activa para reprogramar.'
+            )
+          }
+
+          setCitaActual(actual)
+          setIdConsulta(actual.id_consulta)
+          setIdSede(actual.id_sede)
+
+          const asociada = datosConsultas.find(
+            (c) =>
+              c.id_consulta === actual.id_consulta
+          )
+
+          if (
+            !asociada ||
+            asociada.reprogramaciones_restantes <= 0
+          ) {
+            throw new Error(
+              'No tienes reprogramaciones disponibles.'
+            )
+          }
+
+          if (
+            new Date(actual.fecha_inicio).getTime()
+            <= Date.now()
+          ) {
+            throw new Error(
+              'La cita ya comenzó y no puede reprogramarse.'
+            )
+          }
+        } else {
+          const disponibles = datosConsultas.filter(
+            (c) =>
+              c.estado_consulta === 'DISPONIBLE'
+          )
+
+          setIdConsulta(
+            disponibles.some(
+              (c) =>
+                c.id_consulta === consultaParam
+            )
+              ? consultaParam
+              : disponibles[0]?.id_consulta ?? 0
+          )
+        }
+      })
+      .catch((e: Error) => {
+        if (vigente) setError(e.message)
+      })
+      .finally(() => {
+        if (vigente) setCargando(false)
+      })
+
+    return () => {
+      vigente = false
+    }
+  }, [
+    esReprogramacion,
+    consultaParam,
+    citaParam,
+  ])
+
+  useEffect(() => {
+    if (!idSede) return
+
+    let vigente = true
+
+    clienteService
+      .listarEspecialidades(idSede)
+      .then((datos) => {
+        if (!vigente) return
+
+        setEspecialidades(datos)
+
+        if (esReprogramacion && citaActual) {
+          const especialidad = datos.find(
+            (e) =>
+              e.nombre ===
+              citaActual.doctor?.especialidad?.nombre
+          )
+
+          setIdEspecialidad(
+            especialidad?.id_especialidad ?? 0
+          )
+        }
+      })
+      .catch((e: Error) => {
+        if (vigente) setError(e.message)
+      })
+
+    return () => {
+      vigente = false
+    }
+  }, [
+    idSede,
+    esReprogramacion,
+    citaActual,
+  ])
+
+  const consulta = consultas.find(
+    (c) => c.id_consulta === idConsulta
+  )
+
+  const sede = sedes.find(
+    (s) => s.id_sede === idSede
+  )
+
+  const especialidad = especialidades.find(
+    (e) =>
+      e.id_especialidad === idEspecialidad
+  )
+
+  const puedeGestionar = Boolean(
+    consulta &&
+    (
+      esReprogramacion
+        ? citaActual &&
+          consulta.estado_consulta === 'AGENDADA' &&
+          consulta.reprogramaciones_restantes > 0 &&
+          new Date(citaActual.fecha_inicio).getTime()
+            > Date.now()
+        : consulta.estado_consulta === 'DISPONIBLE'
+    )
+  )
+
+  function limpiarHorarios() {
+    setDoctores([])
+    setSeleccion(null)
+    setBusquedaRealizada(false)
+    setMostrarConfirmacion(false)
+    setError('')
   }
 
-  const cambiarFecha = (idFecha: number) => {
-    setFechaSeleccionada(idFecha)
-    setHoraSeleccionada(null)
-  }
+  async function buscarHorarios() {
+    limpiarHorarios()
 
-  const continuarConfirmacion = () => {
-    if (!horaSeleccionada) {
+    if (
+      !puedeGestionar ||
+      !consulta ||
+      !idSede ||
+      !idEspecialidad ||
+      !fecha
+    ) {
+      setError(
+        'Completa todos los datos solicitados.'
+      )
       return
     }
 
-    setMostrarConfirmacion(true)
+    if (
+      fecha < fechaActualLima() ||
+      fecha > consulta.fecha_vencimiento.slice(0, 10)
+    ) {
+      setError(
+        'La fecha debe estar dentro de la vigencia de tu consulta.'
+      )
+      return
+    }
+
+    setCargando(true)
+
+    try {
+      const datos =
+        await clienteService.obtenerDisponibilidad(
+          idSede,
+          idEspecialidad,
+          fecha
+        )
+
+      setDoctores(
+        esReprogramacion && citaActual
+          ? datos.filter(
+              (d) =>
+                d.idDoctor === citaActual.id_doctor
+            )
+          : datos
+      )
+
+      setBusquedaRealizada(true)
+    } catch (e) {
+      setError(
+        e instanceof Error
+          ? e.message
+          : 'No se pudo consultar la disponibilidad.'
+      )
+    } finally {
+      setCargando(false)
+    }
   }
 
-  const volverDisponibilidad = () => {
-    setMostrarConfirmacion(false)
+  async function confirmarCita() {
+    if (
+      cargando ||
+      !seleccion ||
+      !consulta ||
+      !puedeGestionar
+    ) {
+      return
+    }
+
+    setError('')
+    setCargando(true)
+
+    try {
+      const resultado =
+        esReprogramacion && citaActual
+          ? await clienteService.reprogramar(
+              citaActual.id_cita,
+              seleccion.horario.fechaInicio,
+              motivo.trim()
+            )
+          : await clienteService.agendar(
+              consulta.id_consulta,
+              seleccion.doctor.idDoctor,
+              seleccion.horario.fechaInicio
+            )
+
+      if (!resultado.exito) {
+        throw new Error(
+          resultado.mensaje ??
+          'No se pudo registrar la operación.'
+        )
+      }
+
+      setIdCitaConfirmada(
+        resultado.id_cita ??
+        citaActual?.id_cita ??
+        null
+      )
+
+      setConfirmada(true)
+      setMostrarConfirmacion(false)
+    } catch (e) {
+      setError(
+        e instanceof Error
+          ? e.message
+          : 'No se pudo confirmar la cita.'
+      )
+    } finally {
+      setCargando(false)
+    }
   }
 
-  const confirmarCita = () => {
-    /*
-     * TEMPORAL.
-     *
-     * AGENDAMIENTO:
-     * Flask validará disponibilidad, registrará la cita,
-     * registrará la notificación y enviará el correo.
-     *
-     * REPROGRAMACIÓN:
-     * Flask volverá a validar disponibilidad,
-     * registrará la reprogramación con causa CLIENTE,
-     * actualizará la cita y consumirá 1 de las
-     * 2 reprogramaciones gratuitas del cliente.
-     *
-     * Si el cambio fuera originado por la CLÍNICA,
-     * NO consumiría una reprogramación del cliente.
-     */
-
-    setCitaConfirmada(true)
-  }
-
-  /*
-   */
-
-  if (citaConfirmada) {
+  if (confirmada && seleccion) {
     return (
       <ClienteLayout>
-        <div className="disponibilidad-page">
-          <section className="cita-exito-container">
-            <div className="cita-exito-card">
-              <div className="cita-exito-icon">
-                <CheckCircle2 size={44} />
+        <div className="consultas-page">
+          <article className="consulta-card">
+            <div className="consulta-icon">
+              <CheckCircle2 size={34} />
+            </div>
+
+            <h1>
+              {esReprogramacion
+                ? '¡Cita reprogramada!'
+                : '¡Cita agendada!'}
+            </h1>
+
+            <p>
+              Tu operación se registró correctamente.
+            </p>
+
+            {idCitaConfirmada !== null && (
+              <p>Cita N.º {idCitaConfirmada}</p>
+            )}
+
+            <div className="consulta-information-grid">
+              <div className="consulta-information-item">
+                <Stethoscope size={18} />
+
+                <div>
+                  <span>Médico</span>
+                  <strong>
+                    {seleccion.doctor.nombreDoctor}
+                  </strong>
+                </div>
               </div>
 
-              <span className="cita-exito-eyebrow">
-                {esReprogramacion
-                  ? 'Reprogramación completada'
-                  : 'Agendamiento completado'}
-              </span>
+              <div className="consulta-information-item">
+                <MapPin size={18} />
 
-              <h1>
-                {esReprogramacion
-                  ? '¡Tu cita ha sido reprogramada!'
-                  : '¡Tu cita ha sido agendada!'}
-              </h1>
-
-              <p className="cita-exito-description">
-                {esReprogramacion
-                  ? 'Los nuevos datos de tu cita quedaron registrados correctamente.'
-                  : 'Tu cita médica quedó registrada correctamente.'}
-              </p>
-
-              <div className="cita-exito-resumen">
-                {consultaId && (
-                  <div className="exito-resumen-row">
-                    <span>Consulta</span>
-                    <strong>#{consultaId}</strong>
-                  </div>
-                )}
-
-                <div className="exito-resumen-row">
-                  <span>Especialidad</span>
-                  <strong>{especialidad}</strong>
-                </div>
-
-                <div className="exito-resumen-row">
-                  <span>Médico</span>
-                  <strong>{medicoActual.nombre}</strong>
-                </div>
-
-                <div className="exito-resumen-row">
+                <div>
                   <span>Sede</span>
-                  <strong>Sede {sede}</strong>
+                  <strong>{sede?.nombre}</strong>
                 </div>
+              </div>
 
-                <div className="exito-resumen-row">
+              <div className="consulta-information-item">
+                <CalendarDays size={18} />
+
+                <div>
                   <span>Fecha</span>
                   <strong>
-                    {fechaActual.diaSemana}{' '}
-                    {fechaActual.dia} de noviembre de 2026
+                    {
+                      formatearFecha(
+                        seleccion.horario.fechaInicio
+                      )
+                    }
                   </strong>
                 </div>
-
-                <div className="exito-resumen-row">
-                  <span>Hora</span>
-                  <strong>{horaSeleccionada}</strong>
-                </div>
-
-                <div className="exito-resumen-row">
-                  <span>Duración</span>
-                  <strong>
-                    {medicoActual.duracion} minutos
-                  </strong>
-                </div>
-
-                {esReprogramacion && citaActual && (
-                  <div className="exito-resumen-row">
-                    <span>Reprogramaciones</span>
-                    <strong>
-                      {Math.min(
-                        citaActual.reprogramacionesCliente + 1,
-                        2,
-                      )}{' '}
-                      de 2 utilizadas
-                    </strong>
-                  </div>
-                )}
               </div>
 
-              <div className="cita-email-notice">
-                <Mail size={20} />
+              <div className="consulta-information-item">
+                <Clock3 size={18} />
 
                 <div>
+                  <span>Horario</span>
                   <strong>
-                    Revisa tu correo electrónico
+                    {
+                      formatearHora(
+                        seleccion.horario.fechaInicio
+                      )
+                    }
                   </strong>
-
-                  <p>
-                    {esReprogramacion
-                      ? 'Recibirás un mensaje con la confirmación del cambio, incluyendo la fecha y hora anterior y los nuevos datos de tu cita.'
-                      : 'Recibirás un mensaje de confirmación con todos los datos de tu cita.'}
-                  </p>
                 </div>
               </div>
+            </div>
 
-              <div className="cita-exito-actions">
-                <button
-                  type="button"
-                  className="exito-secondary-button"
-                  onClick={() =>
-                    navigate('/cliente/consultas')
-                  }
-                >
-                  Mis consultas
-                </button>
+            <div className="consulta-message">
+              <div>
+                <strong>Recuerda</strong>
 
-                <button
-                  type="button"
-                  className="exito-primary-button"
-                  onClick={() =>
-                    navigate('/cliente/citas')
-                  }
-                >
-                  Ver mis citas
-                  <ArrowRight size={16} />
-                </button>
+                <p>
+                  Debes llegar 20 minutos antes
+                  de tu cita.
+                </p>
+
+                {consulta?.estado_pago ===
+                  'PENDIENTE' && (
+                    <p>
+                      Completa el pago antes
+                      de recibir atención.
+                    </p>
+                  )}
+
+                <p>
+                  La confirmación por correo
+                  será procesada por el sistema.
+                </p>
               </div>
             </div>
-          </section>
+
+            <div className="consulta-actions">
+              <button
+                className="consulta-primary-button"
+                onClick={() =>
+                  navigate('/cliente/citas')
+                }
+              >
+                Ver mis citas
+              </button>
+
+              <button
+                className="consulta-secondary-button"
+                onClick={() =>
+                  navigate('/cliente/inicio')
+                }
+              >
+                Volver al inicio
+              </button>
+            </div>
+          </article>
         </div>
       </ClienteLayout>
     )
   }
-
-  /*
-   *5.confirmacion
-   */
-
-  if (mostrarConfirmacion) {
-    return (
-      <ClienteLayout>
-        <div className="disponibilidad-page">
-          <section className="disponibilidad-heading">
-            <div>
-              <span className="disponibilidad-eyebrow">
-                {esReprogramacion
-                  ? `Reprogramando consulta #${consultaId ?? ''}`
-                  : consultaId
-                    ? `Agendando consulta #${consultaId}`
-                    : 'Disponibilidad médica'}
-              </span>
-
-              <h1>
-                {esReprogramacion
-                  ? 'Confirma la reprogramación'
-                  : 'Confirma tu cita'}
-              </h1>
-
-              <p>
-                {esReprogramacion
-                  ? 'Compara tu cita actual con la nueva selección antes de confirmar el cambio.'
-                  : 'Revisa cuidadosamente los datos antes de confirmar el agendamiento.'}
-              </p>
-            </div>
-
-            <div className="disponibilidad-heading-icon">
-              {esReprogramacion ? (
-                <RefreshCw size={30} />
-              ) : (
-                <CheckCircle2 size={30} />
-              )}
-            </div>
-          </section>
-
-          <section className="disponibilidad-steps">
-            <div className="disponibilidad-step completed">
-              <span>
-                <Check size={13} />
-              </span>
-              <strong>Especialidad</strong>
-            </div>
-
-            <div className="step-line completed" />
-
-            <div className="disponibilidad-step completed">
-              <span>
-                <Check size={13} />
-              </span>
-              <strong>Sede</strong>
-            </div>
-
-            <div className="step-line completed" />
-
-            <div className="disponibilidad-step completed">
-              <span>
-                <Check size={13} />
-              </span>
-              <strong>Médico</strong>
-            </div>
-
-            <div className="step-line completed" />
-
-            <div className="disponibilidad-step completed">
-              <span>
-                <Check size={13} />
-              </span>
-              <strong>Fecha y horario</strong>
-            </div>
-
-            <div className="step-line completed" />
-
-            <div className="disponibilidad-step active">
-              <span>5</span>
-              <strong>Confirmación</strong>
-            </div>
-          </section>
-
-          <section className="confirmacion-wrapper">
-            <div className="confirmacion-card">
-              <div className="confirmacion-card-header">
-                <div className="confirmacion-header-icon">
-                  {esReprogramacion ? (
-                    <RefreshCw size={24} />
-                  ) : (
-                    <CalendarDays size={24} />
-                  )}
-                </div>
-
-                <div>
-                  <span>
-                    {esReprogramacion
-                      ? 'Resumen de la reprogramación'
-                      : 'Resumen del agendamiento'}
-                  </span>
-
-                  <h2>
-                    {esReprogramacion
-                      ? 'Revisa el cambio de tu cita'
-                      : 'Tu próxima cita médica'}
-                  </h2>
-
-                  <p>
-                    Verifica que todos los datos sean
-                    correctos.
-                  </p>
-                </div>
-              </div>
-
-              {esReprogramacion && citaActual ? (
-                <>
-                  <div className="reprogramacion-comparacion">
-                    <div className="reprogramacion-cita-box actual">
-                      <span className="reprogramacion-box-label">
-                        Cita actual
-                      </span>
-
-                      <h3>{citaActual.especialidad}</h3>
-
-                      <div>
-                        <span>Médico</span>
-                        <strong>{citaActual.medico}</strong>
-                      </div>
-
-                      <div>
-                        <span>Sede</span>
-                        <strong>
-                          Sede {citaActual.sede}
-                        </strong>
-                      </div>
-
-                      <div>
-                        <span>Fecha</span>
-                        <strong>{citaActual.fecha}</strong>
-                      </div>
-
-                      <div>
-                        <span>Hora</span>
-                        <strong>{citaActual.hora}</strong>
-                      </div>
-                    </div>
-
-                    <div className="reprogramacion-arrow">
-                      <ArrowRight size={25} />
-                    </div>
-
-                    <div className="reprogramacion-cita-box nueva">
-                      <span className="reprogramacion-box-label">
-                        Nueva cita
-                      </span>
-
-                      <h3>{especialidad}</h3>
-
-                      <div>
-                        <span>Médico</span>
-                        <strong>
-                          {medicoActual.nombre}
-                        </strong>
-                      </div>
-
-                      <div>
-                        <span>Sede</span>
-                        <strong>Sede {sede}</strong>
-                      </div>
-
-                      <div>
-                        <span>Fecha</span>
-                        <strong>
-                          {fechaActual.diaSemana}{' '}
-                          {fechaActual.dia} de noviembre de
-                          2026
-                        </strong>
-                      </div>
-
-                      <div>
-                        <span>Hora</span>
-                        <strong>
-                          {horaSeleccionada}
-                        </strong>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="reprogramacion-warning">
-                    <RefreshCw size={18} />
-
-                    <div>
-                      <strong>
-                        Esta reprogramación utilizará uno de
-                        tus cambios gratuitos
-                      </strong>
-
-                      <p>
-                        Actualmente tienes{' '}
-                        {citaActual.reprogramacionesCliente}{' '}
-                        de 2 reprogramaciones utilizadas.
-                        Después de confirmar tendrás{' '}
-                        {Math.min(
-                          citaActual.reprogramacionesCliente +
-                            1,
-                          2,
-                        )}{' '}
-                        de 2 utilizadas.
-                      </p>
-                    </div>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="confirmacion-data-grid">
-                    {consultaId && (
-                      <div className="confirmacion-data-item">
-                        <span>Consulta</span>
-                        <strong>#{consultaId}</strong>
-                      </div>
-                    )}
-
-                    <div className="confirmacion-data-item">
-                      <span>Especialidad</span>
-                      <strong>{especialidad}</strong>
-                    </div>
-
-                    <div className="confirmacion-data-item">
-                      <span>Médico</span>
-                      <strong>
-                        {medicoActual.nombre}
-                      </strong>
-                    </div>
-
-                    <div className="confirmacion-data-item">
-                      <span>Sede</span>
-                      <strong>Sede {sede}</strong>
-                    </div>
-
-                    <div className="confirmacion-data-item">
-                      <span>Fecha</span>
-                      <strong>
-                        {fechaActual.diaSemana}{' '}
-                        {fechaActual.dia} de noviembre de 2026
-                      </strong>
-                    </div>
-
-                    <div className="confirmacion-data-item">
-                      <span>Hora</span>
-                      <strong>{horaSeleccionada}</strong>
-                    </div>
-
-                    <div className="confirmacion-data-item">
-                      <span>Duración</span>
-                      <strong>
-                        {medicoActual.duracion} minutos
-                      </strong>
-                    </div>
-                  </div>
-
-                  <div className="confirmacion-medico-box">
-                    <div className="medico-avatar">
-                      {medicoActual.iniciales}
-                    </div>
-
-                    <div>
-                      <span>Serás atendido por</span>
-                      <strong>
-                        {medicoActual.nombre}
-                      </strong>
-
-                      <p>
-                        {especialidad} · Sede {sede}
-                      </p>
-                    </div>
-                  </div>
-                </>
-              )}
-
-              <div className="confirmacion-email-box">
-                <Mail size={19} />
-
-                <div>
-                  <strong>
-                    Confirmación por correo
-                  </strong>
-
-                  <p>
-                    {esReprogramacion
-                      ? 'Después de confirmar recibirás un correo con la cita anterior y los nuevos datos de tu atención.'
-                      : 'Después de confirmar tu cita recibirás un correo electrónico con los datos del agendamiento.'}
-                  </p>
-                </div>
-              </div>
-
-              <div className="confirmacion-actions">
-                <button
-                  type="button"
-                  className="confirmacion-back-button"
-                  onClick={volverDisponibilidad}
-                >
-                  <ArrowLeft size={16} />
-                  Volver y modificar
-                </button>
-
-                <button
-                  type="button"
-                  className="confirmacion-submit-button"
-                  onClick={confirmarCita}
-                >
-                  {esReprogramacion ? (
-                    <RefreshCw size={16} />
-                  ) : (
-                    <Check size={16} />
-                  )}
-
-                  {esReprogramacion
-                    ? 'Confirmar reprogramación'
-                    : 'Confirmar cita'}
-                </button>
-              </div>
-            </div>
-          </section>
-        </div>
-      </ClienteLayout>
-    )
-  }
-
-  /*
-   * ======================================================
-   * DISPONIBILIDAD
-   * ======================================================
-   */
 
   return (
     <ClienteLayout>
-      <div className="disponibilidad-page">
-        <section className="disponibilidad-heading">
+      <div className="consultas-page">
+        <button
+          type="button"
+          className="consulta-secondary-button"
+          disabled={cargando}
+          onClick={() =>
+            navigate(
+              esReprogramacion
+                ? '/cliente/citas'
+                : '/cliente/consultas'
+            )
+          }
+        >
+          <ArrowLeft size={17} />
+          Volver
+        </button>
+
+        <section className="consultas-heading">
           <div>
-            <span className="disponibilidad-eyebrow">
-              {esReprogramacion
-                ? `Reprogramando consulta #${consultaId ?? ''}`
-                : consultaId
-                  ? `Agendando consulta #${consultaId}`
-                  : 'Disponibilidad médica'}
+            <span className="consultas-eyebrow">
+              Disponibilidad médica
             </span>
 
             <h1>
               {esReprogramacion
-                ? 'Elige una nueva fecha para tu cita'
-                : 'Encuentra tu próxima cita'}
+                ? 'Reprogramar cita'
+                : 'Agendar cita'}
             </h1>
 
             <p>
               {esReprogramacion
-                ? 'Selecciona una nueva opción disponible para reemplazar tu cita actual.'
-                : 'Consulta los médicos disponibles y selecciona la fecha y horario que prefieras.'}
+                ? 'Selecciona un nuevo horario para tu cita.'
+                : 'Encuentra un horario médico disponible.'}
             </p>
           </div>
 
-          <div className="disponibilidad-heading-icon">
-            {esReprogramacion ? (
-              <RefreshCw size={30} />
-            ) : (
-              <CalendarDays size={30} />
-            )}
+          <div className="consultas-heading-icon">
+            <CalendarDays size={30} />
           </div>
         </section>
 
+        {error && (
+          <article
+            className="consulta-card"
+            role="alert"
+          >
+            {error}
+          </article>
+        )}
+
+        {cargando && (
+          <p role="status">
+            Procesando información...
+          </p>
+        )}
+
         {esReprogramacion && citaActual && (
-          <section className="cita-actual-banner">
-            <div className="cita-actual-banner-icon">
-              <CalendarDays size={21} />
+          <article className="consulta-card">
+            <h2>Tu cita actual</h2>
+
+            <p>
+              {
+                citaActual.doctor?.especialidad?.nombre
+              }
+            </p>
+
+            <p>
+              {
+                citaActual.doctor?.usuario?.nombres
+              }{' '}
+              {
+                citaActual.doctor?.usuario?.apellidos
+              }
+            </p>
+
+            <p>
+              {formatearFecha(citaActual.fecha_inicio)}
+              {' — '}
+              {formatearHora(citaActual.fecha_inicio)}
+            </p>
+
+            <p>
+              Sede: {citaActual.sede?.nombre}
+            </p>
+
+            <p>
+              Reprogramaciones restantes:{' '}
+              {
+                consulta?.reprogramaciones_restantes
+                ?? 'No disponible'
+              }
+            </p>
+          </article>
+        )}
+
+        <article className="consulta-card">
+          <h2>1. Selecciona tu consulta</h2>
+
+          <label>
+            Consulta adquirida
+
+            <select
+              value={idConsulta}
+              disabled={
+                esReprogramacion || cargando
+              }
+              onChange={(e) => {
+                setIdConsulta(
+                  Number(e.target.value)
+                )
+                limpiarHorarios()
+              }}
+            >
+              <option value={0}>
+                Selecciona una consulta
+              </option>
+
+              {consultas
+                .filter(
+                  (c) =>
+                    esReprogramacion
+                      ? c.id_consulta === idConsulta
+                      : c.estado_consulta ===
+                        'DISPONIBLE'
+                )
+                .map((c) => (
+                  <option
+                    key={c.id_consulta}
+                    value={c.id_consulta}
+                  >
+                    #{c.id_consulta}
+                    {' — S/ '}
+                    {Number(c.precio).toFixed(2)}
+                    {' — '}
+                    {c.estado_pago}
+                  </option>
+                ))}
+            </select>
+          </label>
+
+          {consulta && (
+            <div className="consulta-information-grid">
+              <div className="consulta-information-item">
+                <div>
+                  <span>Vigencia hasta</span>
+
+                  <strong>
+                    {
+                      formatearFecha(
+                        consulta.fecha_vencimiento
+                      )
+                    }
+                  </strong>
+                </div>
+              </div>
+
+              <div className="consulta-information-item">
+                <div>
+                  <span>Estado de pago</span>
+
+                  <strong>
+                    {consulta.estado_pago}
+                  </strong>
+                </div>
+              </div>
             </div>
+          )}
 
-            <div className="cita-actual-banner-content">
-              <span>Tu cita actual</span>
-
-              <strong>
-                {citaActual.especialidad} ·{' '}
-                {citaActual.medico}
-              </strong>
-
+          {consulta?.estado_pago === 'PENDIENTE' && (
+            <div className="consulta-message">
               <p>
-                {citaActual.fecha} · {citaActual.hora} ·
-                Sede {citaActual.sede}
+                Puedes reservar tu cita, pero debes
+                completar el pago antes de la atención.
               </p>
             </div>
+          )}
+        </article>
 
-            <div className="cita-actual-banner-counter">
-              <span>Reprogramaciones</span>
-              <strong>
-                {citaActual.reprogramacionesCliente} de 2
-              </strong>
+        {puedeGestionar && (
+          <article className="consulta-card">
+            <h2>2. Selecciona sede y especialidad</h2>
+
+            <div className="consulta-information-grid">
+              <label>
+                Sede
+
+                <select
+                  value={idSede}
+                  disabled={
+                    esReprogramacion || cargando
+                  }
+                  onChange={(e) => {
+                    setIdSede(Number(e.target.value))
+                    setIdEspecialidad(0)
+                    setEspecialidades([])
+                    limpiarHorarios()
+                  }}
+                >
+                  <option value={0}>
+                    Selecciona una sede
+                  </option>
+
+                  {sedes.map((s) => (
+                    <option
+                      key={s.id_sede}
+                      value={s.id_sede}
+                    >
+                      {s.nombre}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label>
+                Especialidad
+
+                <select
+                  value={idEspecialidad}
+                  disabled={
+                    !idSede ||
+                    esReprogramacion ||
+                    cargando
+                  }
+                  onChange={(e) => {
+                    setIdEspecialidad(
+                      Number(e.target.value)
+                    )
+                    limpiarHorarios()
+                  }}
+                >
+                  <option value={0}>
+                    Selecciona una especialidad
+                  </option>
+
+                  {especialidades.map((e) => (
+                    <option
+                      key={e.id_especialidad}
+                      value={e.id_especialidad}
+                    >
+                      {e.nombre}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label>
+                Fecha de atención
+
+                <input
+                  type="date"
+                  value={fecha}
+                  min={fechaActualLima()}
+                  max={
+                    consulta?.fecha_vencimiento
+                      .slice(0, 10)
+                  }
+                  disabled={cargando}
+                  onChange={(e) => {
+                    setFecha(e.target.value)
+                    limpiarHorarios()
+                  }}
+                />
+              </label>
             </div>
+
+            {esReprogramacion && (
+              <p>
+                La reprogramación conserva el médico,
+                la sede y la especialidad originales.
+              </p>
+            )}
+
+            <div className="consulta-actions">
+              <button
+                type="button"
+                className="consulta-primary-button"
+                disabled={
+                  cargando ||
+                  !idSede ||
+                  !idEspecialidad
+                }
+                onClick={buscarHorarios}
+              >
+                <Search size={17} />
+                Buscar disponibilidad
+              </button>
+            </div>
+          </article>
+        )}
+
+        {busquedaRealizada && (
+          <section className="consultas-list">
+            <h2>3. Selecciona médico y horario</h2>
+
+            {doctores.every(
+              (d) => d.horarios.length === 0
+            ) && (
+              <article className="consulta-card">
+                <p>
+                  No existen horarios disponibles
+                  para la fecha seleccionada.
+                  Intenta con otra fecha.
+                </p>
+              </article>
+            )}
+
+            {doctores.map((doctor) => (
+              <article
+                className="consulta-card"
+                key={doctor.idDoctor}
+              >
+                <div className="consulta-main">
+                  <div className="consulta-icon">
+                    <Stethoscope size={25} />
+                  </div>
+
+                  <div className="consulta-title">
+                    <h2>{doctor.nombreDoctor}</h2>
+                    <p>{doctor.especialidad}</p>
+                    <p>{sede?.nombre}</p>
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    gap: 10,
+                  }}
+                >
+                  {doctor.horarios.map((horario) => {
+                    const activo =
+                      seleccion?.doctor.idDoctor ===
+                        doctor.idDoctor &&
+                      seleccion.horario.fechaInicio ===
+                        horario.fechaInicio
+
+                    return (
+                      <button
+                        type="button"
+                        key={horario.fechaInicio}
+                        disabled={cargando}
+                        aria-pressed={activo}
+                        className={
+                          activo
+                            ? 'consulta-primary-button'
+                            : 'consulta-secondary-button'
+                        }
+                        onClick={() => {
+                          setSeleccion({
+                            doctor,
+                            horario,
+                          })
+
+                          setMostrarConfirmacion(false)
+                          setError('')
+                        }}
+                      >
+                        <Clock3 size={15} />
+
+                        {
+                          formatearHora(
+                            horario.fechaInicio
+                          )
+                        }
+                      </button>
+                    )
+                  })}
+                </div>
+              </article>
+            ))}
           </section>
         )}
 
-        <section className="disponibilidad-steps">
-          <div className="disponibilidad-step active">
-            <span>1</span>
-            <strong>Especialidad</strong>
-          </div>
+        {seleccion && puedeGestionar && (
+          <article className="consulta-card">
+            <h2>4. Resumen de tu cita</h2>
 
-          <div className="step-line" />
-
-          <div className="disponibilidad-step active">
-            <span>2</span>
-            <strong>Sede</strong>
-          </div>
-
-          <div className="step-line" />
-
-          <div className="disponibilidad-step active">
-            <span>3</span>
-            <strong>Médico</strong>
-          </div>
-
-          <div className="step-line" />
-
-          <div
-            className={`disponibilidad-step ${
-              horaSeleccionada ? 'active' : ''
-            }`}
-          >
-            <span>4</span>
-            <strong>Fecha y horario</strong>
-          </div>
-
-          <div className="step-line" />
-
-          <div className="disponibilidad-step">
-            <span>5</span>
-            <strong>Confirmación</strong>
-          </div>
-        </section>
-
-        <div className="disponibilidad-content">
-          <aside className="disponibilidad-filters-card">
-            <div className="disponibilidad-filter-block">
-              <div className="filter-title">
-                <Stethoscope size={17} />
-
+            <div className="consulta-information-grid">
+              <div className="consulta-information-item">
                 <div>
-                  <strong>Especialidad</strong>
-                  <span>Tipo de atención</span>
-                </div>
-              </div>
+                  <span>Médico</span>
 
-              <select
-                value={especialidad}
-                onChange={(event) => {
-                  setEspecialidad(event.target.value)
-                  setHoraSeleccionada(null)
-                }}
-              >
-                <option value="Dermatología">
-                  Dermatología
-                </option>
-
-                <option value="Cardiología">
-                  Cardiología
-                </option>
-
-                <option value="Medicina General">
-                  Medicina General
-                </option>
-
-                <option value="Oftalmología">
-                  Oftalmología
-                </option>
-              </select>
-            </div>
-
-            <div className="filter-separator" />
-
-            <div className="disponibilidad-filter-block">
-              <div className="filter-title">
-                <MapPin size={17} />
-
-                <div>
-                  <strong>Sede</strong>
-                  <span>Lugar de atención</span>
-                </div>
-              </div>
-
-              <select
-                value={sede}
-                onChange={(event) => {
-                  setSede(event.target.value)
-                  setHoraSeleccionada(null)
-                }}
-              >
-                <option value="Pro">
-                  Sede Pro
-                </option>
-
-                <option value="Izaguirre">
-                  Sede Izaguirre
-                </option>
-              </select>
-            </div>
-
-            <div className="duracion-info">
-              <Clock3 size={18} />
-
-              <div>
-                <strong>
-                  Duración de la consulta
-                </strong>
-
-                <p>
-                  Cada atención de {especialidad} tiene una
-                  duración definida por la clínica.
-                </p>
-
-                <span>
-                  Ejemplo actual: {medicoActual.duracion}{' '}
-                  minutos
-                </span>
-              </div>
-            </div>
-
-            <div className="rotacion-info">
-              <CalendarDays size={18} />
-
-              <div>
-                <strong>Horarios del mes</strong>
-
-                <p>
-                  La disponibilidad corresponde al horario
-                  asignado al médico durante el mes
-                  seleccionado.
-                </p>
-              </div>
-            </div>
-          </aside>
-
-          <section className="medicos-panel">
-            <div className="panel-heading">
-              <span>Médicos</span>
-
-              <h2>Médicos disponibles</h2>
-
-              <p>
-                Selecciona un médico para consultar sus
-                horarios.
-              </p>
-            </div>
-
-            <div className="medicos-list">
-              {medicosDemo.map((medico) => {
-                const seleccionado =
-                  medicoSeleccionado === medico.id
-
-                return (
-                  <button
-                    key={medico.id}
-                    type="button"
-                    className={`medico-card ${
-                      seleccionado ? 'selected' : ''
-                    }`}
-                    onClick={() =>
-                      cambiarMedico(medico.id)
-                    }
-                  >
-                    <div className="medico-card-top">
-                      <div className="medico-avatar">
-                        {medico.iniciales}
-                      </div>
-
-                      <div className="medico-info">
-                        <strong>
-                          {medico.nombre}
-                        </strong>
-                        <span>
-                          {medico.especialidad}
-                        </span>
-                        <small>
-                          Sede {medico.sede}
-                        </small>
-                      </div>
-
-                      <div
-                        className={`medico-radio ${
-                          seleccionado ? 'selected' : ''
-                        }`}
-                      >
-                        {seleccionado && (
-                          <Check size={13} />
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="medico-card-bottom">
-                      <div>
-                        <Clock3 size={15} />
-
-                        <span>
-                          <small>
-                            Horario del mes
-                          </small>
-                          <strong>
-                            {medico.horario}
-                          </strong>
-                        </span>
-                      </div>
-
-                      <div>
-                        <Stethoscope size={15} />
-
-                        <span>
-                          <small>Duración</small>
-                          <strong>
-                            {medico.duracion} min
-                          </strong>
-                        </span>
-                      </div>
-                    </div>
-                  </button>
-                )
-              })}
-            </div>
-          </section>
-
-          <section className="horarios-panel">
-            <div className="panel-heading horarios-heading">
-              <div>
-                <span>Disponibilidad</span>
-
-                <h2>
-                  Selecciona fecha y horario
-                </h2>
-
-                <p>
-                  Horarios disponibles de{' '}
                   <strong>
-                    {medicoActual.nombre}
+                    {seleccion.doctor.nombreDoctor}
                   </strong>
-                  .
-                </p>
+                </div>
               </div>
 
-              <CalendarDays size={22} />
-            </div>
+              <div className="consulta-information-item">
+                <div>
+                  <span>Especialidad</span>
 
-            <div className="month-navigation">
-              <button
-                type="button"
-                aria-label="Mes anterior"
-              >
-                <ChevronLeft size={17} />
-              </button>
-
-              <strong>Noviembre 2026</strong>
-
-              <button
-                type="button"
-                aria-label="Mes siguiente"
-              >
-                <ChevronRight size={17} />
-              </button>
-            </div>
-
-            <div className="fechas-navigation">
-              <button
-                type="button"
-                className="fecha-arrow"
-                aria-label="Fechas anteriores"
-              >
-                <ChevronLeft size={17} />
-              </button>
-
-              <div className="fechas-list">
-                {fechasDemo.map((fecha) => (
-                  <button
-                    key={fecha.id}
-                    type="button"
-                    disabled={!fecha.disponible}
-                    className={`fecha-card ${
-                      fechaSeleccionada === fecha.id
-                        ? 'selected'
-                        : ''
-                    }`}
-                    onClick={() =>
-                      cambiarFecha(fecha.id)
-                    }
-                  >
-                    <span>{fecha.diaSemana}</span>
-                    <strong>{fecha.dia}</strong>
-                    <small>{fecha.mes}</small>
-                  </button>
-                ))}
+                  <strong>
+                    {especialidad?.nombre}
+                  </strong>
+                </div>
               </div>
 
-              <button
-                type="button"
-                className="fecha-arrow"
-                aria-label="Fechas siguientes"
-              >
-                <ChevronRight size={17} />
-              </button>
-            </div>
+              <div className="consulta-information-item">
+                <div>
+                  <span>Sede</span>
+                  <strong>{sede?.nombre}</strong>
+                </div>
+              </div>
 
-            <div className="horario-summary">
-              <CalendarDays size={16} />
+              <div className="consulta-information-item">
+                <div>
+                  <span>Fecha</span>
 
-              <span>
-                <small>Fecha seleccionada</small>
-
-                <strong>
-                  {fechaActual.diaSemana}{' '}
-                  {fechaActual.dia} de noviembre
-                </strong>
-              </span>
-            </div>
-
-            <div className="horarios-grid">
-              {horariosDemo.map((horario) => {
-                const seleccionado =
-                  horaSeleccionada === horario.hora
-
-                return (
-                  <button
-                    key={horario.hora}
-                    type="button"
-                    disabled={!horario.disponible}
-                    className={`horario-button ${
-                      seleccionado ? 'selected' : ''
-                    }`}
-                    onClick={() =>
-                      setHoraSeleccionada(
-                        horario.hora,
+                  <strong>
+                    {
+                      formatearFecha(
+                        seleccion.horario.fechaInicio
                       )
                     }
+                  </strong>
+                </div>
+              </div>
+
+              <div className="consulta-information-item">
+                <div>
+                  <span>Horario</span>
+
+                  <strong>
+                    {
+                      formatearHora(
+                        seleccion.horario.fechaInicio
+                      )
+                    }
+                    {' - '}
+                    {
+                      formatearHora(
+                        seleccion.horario.fechaFin
+                      )
+                    }
+                  </strong>
+                </div>
+              </div>
+
+              <div className="consulta-information-item">
+                <div>
+                  <span>Importe</span>
+
+                  <strong>
+                    S/ {
+                      Number(consulta?.precio)
+                        .toFixed(2)
+                    }
+                  </strong>
+                </div>
+              </div>
+            </div>
+
+            {esReprogramacion && (
+              <label>
+                Motivo de reprogramación
+
+                <textarea
+                  value={motivo}
+                  maxLength={250}
+                  disabled={cargando}
+                  placeholder="Motivo del cambio (opcional)"
+                  onChange={(e) =>
+                    setMotivo(e.target.value)
+                  }
+                />
+              </label>
+            )}
+
+            {!mostrarConfirmacion ? (
+              <div className="consulta-actions">
+                <button
+                  type="button"
+                  className="consulta-primary-button"
+                  disabled={cargando}
+                  onClick={() =>
+                    setMostrarConfirmacion(true)
+                  }
+                >
+                  Continuar
+                </button>
+              </div>
+            ) : (
+              <div className="consulta-message">
+                <div>
+                  <strong>Confirmar operación</strong>
+
+                  <p>
+                    {esReprogramacion
+                      ? 'Este cambio consumirá una de tus reprogramaciones disponibles.'
+                      : 'Se reservará el horario seleccionado para tu consulta.'}
+                  </p>
+
+                  <p>
+                    Verifica los datos antes
+                    de confirmar.
+                  </p>
+                </div>
+
+                <div className="consulta-actions">
+                  <button
+                    type="button"
+                    className="consulta-secondary-button"
+                    disabled={cargando}
+                    onClick={() =>
+                      setMostrarConfirmacion(false)
+                    }
                   >
-                    <strong>{horario.hora}</strong>
-
-                    <span>
-                      {horario.disponible
-                        ? seleccionado
-                          ? 'Seleccionado'
-                          : 'Disponible'
-                        : 'No disponible'}
-                    </span>
+                    Volver
                   </button>
-                )
-              })}
-            </div>
 
-            <div className="disponibilidad-footer">
-              {horaSeleccionada ? (
-                <div className="seleccion-resumen">
-                  <Check size={16} />
+                  <button
+                    type="button"
+                    className="consulta-primary-button"
+                    disabled={cargando}
+                    onClick={confirmarCita}
+                  >
+                    <CheckCircle2 size={17} />
 
-                  <div>
-                    <span>
-                      {esReprogramacion
-                        ? 'Nuevo horario seleccionado'
-                        : 'Horario seleccionado'}
-                    </span>
-
-                    <strong>
-                      {fechaActual.dia}/11/2026 ·{' '}
-                      {horaSeleccionada}
-                    </strong>
-                  </div>
+                    {cargando
+                      ? 'Procesando...'
+                      : esReprogramacion
+                        ? 'Confirmar reprogramación'
+                        : 'Confirmar cita'}
+                  </button>
                 </div>
-              ) : (
-                <div className="seleccion-resumen empty">
-                  <Clock3 size={16} />
-
-                  <div>
-                    <span>
-                      Selecciona un horario
-                    </span>
-
-                    <strong>
-                      Elige una hora disponible para
-                      continuar
-                    </strong>
-                  </div>
-                </div>
-              )}
-
-              <button
-                type="button"
-                className="continuar-button"
-                disabled={!horaSeleccionada}
-                onClick={continuarConfirmacion}
-              >
-                Continuar
-                <ArrowRight size={16} />
-              </button>
-            </div>
-          </section>
-        </div>
-
-        <div className="disponibilidad-legend">
-          <span>
-            <i className="legend-dot disponible" />
-            Disponible
-          </span>
-
-          <span>
-            <i className="legend-dot seleccionado" />
-            Seleccionado
-          </span>
-
-          <span>
-            <i className="legend-dot ocupado" />
-            No disponible
-          </span>
-
-          <span className="legend-note">
-            <UserRound size={14} />
-            Los horarios pueden variar cada mes según la
-            programación de cada médico.
-          </span>
-        </div>
-
-        {consultaId && (
-          <button
-            type="button"
-            className="volver-consulta-button"
-            onClick={() => navigate(-1)}
-          >
-            <ArrowLeft size={15} />
-
-            {esReprogramacion
-              ? 'Volver a mis citas'
-              : 'Volver a la consulta'}
-          </button>
+              </div>
+            )}
+          </article>
         )}
       </div>
     </ClienteLayout>

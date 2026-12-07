@@ -2,7 +2,6 @@ import { useState } from 'react'
 import {
   ArrowRight,
   CalendarPlus,
-  CheckCircle2,
   ClipboardList,
   Search,
   ShoppingBag,
@@ -11,17 +10,26 @@ import {
 import { useNavigate } from 'react-router-dom'
 
 import PromotorLayout from '../components/PromotorLayout'
+import { obtenerSesion } from '../../../services/api'
 import '../styles/PromotorPages.css'
 
 function PromotorInicioPage() {
   const navigate = useNavigate()
+  const usuario = obtenerSesion()?.usuario
+
   const [dni, setDni] = useState('')
+  const [error, setError] = useState('')
 
   const buscarCliente = () => {
-    if (!dni.trim()) return
+    if (!/^\d{8}$/.test(dni)) {
+      setError('Ingresa un DNI válido de 8 dígitos.')
+      return
+    }
+
+    setError('')
 
     navigate(
-      `/promotor/clientes?dni=${encodeURIComponent(dni.trim())}`,
+      `/promotor/clientes?dni=${encodeURIComponent(dni)}`,
     )
   }
 
@@ -31,10 +39,14 @@ function PromotorInicioPage() {
         <section className="promotor-heading">
           <div>
             <span>Portal Promotor BCP</span>
-            <h1>Bienvenido a MiDoc</h1>
+
+            <h1>
+              Bienvenido, {usuario?.nombres ?? 'Promotor'}
+            </h1>
+
             <p>
-              Registra clientes, compras de consultas y brinda asistencia
-              para el agendamiento.
+              Registra clientes, compras de consultas
+              y brinda asistencia para el agendamiento.
             </p>
           </div>
         </section>
@@ -48,67 +60,46 @@ function PromotorInicioPage() {
             <div>
               <span>Atención rápida</span>
               <h2>Buscar cliente por DNI</h2>
+
               <p>
-                Comprueba si el cliente ya está registrado antes de
-                registrar una nueva compra.
+                Comprueba si el cliente ya está
+                registrado antes de registrar
+                una nueva compra.
               </p>
             </div>
           </div>
 
-          <div className="promotor-dni-search">
+          <form
+            className="promotor-dni-search"
+            onSubmit={(event) => {
+              event.preventDefault()
+              buscarCliente()
+            }}
+          >
             <input
               type="text"
               inputMode="numeric"
               maxLength={8}
               placeholder="DNI del cliente"
+              aria-label="DNI del cliente"
               value={dni}
-              onChange={(event) =>
-                setDni(event.target.value.replace(/\D/g, ''))
-              }
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') buscarCliente()
+              onChange={(event) => {
+                setDni(
+                  event.target.value.replace(/\D/g, '')
+                )
+                setError('')
               }}
             />
 
-            <button type="button" onClick={buscarCliente}>
+            <button type="submit">
               <Search size={17} />
               Buscar
             </button>
-          </div>
-        </section>
+          </form>
 
-        <section className="promotor-summary-grid">
-          <article>
-            <Users size={20} />
-            <div>
-              <span>Clientes atendidos hoy</span>
-              <strong>18</strong>
-            </div>
-          </article>
-
-          <article>
-            <ShoppingBag size={20} />
-            <div>
-              <span>Compras registradas</span>
-              <strong>12</strong>
-            </div>
-          </article>
-
-          <article>
-            <CheckCircle2 size={20} />
-            <div>
-              <span>Consultas pagadas</span>
-              <strong>9</strong>
-            </div>
-          </article>
-
-          <article>
-            <CalendarPlus size={20} />
-            <div>
-              <span>Agendadas hoy</span>
-              <strong>7</strong>
-            </div>
-          </article>
+          {error && (
+            <p role="alert">{error}</p>
+          )}
         </section>
 
         <section className="promotor-section-card">
@@ -120,51 +111,101 @@ function PromotorInicioPage() {
           <div className="promotor-actions-grid">
             <button
               type="button"
-              onClick={() => navigate('/promotor/clientes')}
+              onClick={() =>
+                navigate('/promotor/clientes')
+              }
             >
               <Users size={22} />
+
               <div>
                 <strong>Buscar cliente</strong>
-                <span>Consultar o registrar un cliente</span>
+                <span>
+                  Consultar información del cliente
+                </span>
               </div>
+
               <ArrowRight size={17} />
             </button>
 
             <button
               type="button"
-              onClick={() => navigate('/promotor/compras')}
+              onClick={() =>
+                navigate('/promotor/compras')
+              }
             >
               <ShoppingBag size={22} />
+
               <div>
                 <strong>Registrar compra</strong>
-                <span>Registrar una consulta adquirida</span>
+                <span>
+                  Registrar una consulta adquirida
+                  y su pago POS
+                </span>
               </div>
+
               <ArrowRight size={17} />
             </button>
 
             <button
               type="button"
-              onClick={() => navigate('/promotor/consultas')}
+              onClick={() =>
+                navigate('/promotor/consultas')
+              }
             >
               <ClipboardList size={22} />
+
               <div>
                 <strong>Consultar adquisiciones</strong>
-                <span>Revisar estado y pago</span>
+                <span>
+                  Revisar estado, pago y vigencia
+                </span>
               </div>
+
               <ArrowRight size={17} />
             </button>
 
             <button
               type="button"
-              onClick={() => navigate('/promotor/agendamiento')}
+              onClick={() =>
+                navigate('/promotor/agendamiento')
+              }
             >
               <CalendarPlus size={22} />
+
               <div>
                 <strong>Agendar consulta</strong>
-                <span>Ayudar al cliente a programar su cita</span>
+                <span>
+                  Consultar disponibilidad médica
+                  y reservar una cita
+                </span>
               </div>
+
               <ArrowRight size={17} />
             </button>
+          </div>
+        </section>
+
+        <section className="promotor-section-card">
+          <div className="promotor-section-heading">
+            <span>Información importante</span>
+            <h2>Consideraciones de atención</h2>
+          </div>
+
+          <div className="promotor-purchase-note">
+            <p>
+              Las consultas tienen una vigencia de
+              un mes desde su adquisición.
+            </p>
+
+            <p>
+              Los pagos realizados mediante POS BCP
+              requieren número de operación y voucher.
+            </p>
+
+            <p>
+              El cliente debe llegar 20 minutos antes
+              de su cita.
+            </p>
           </div>
         </section>
       </div>

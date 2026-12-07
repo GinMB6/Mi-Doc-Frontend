@@ -1,921 +1,459 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
   CalendarDays,
-  Check,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   Clock3,
-  Mail,
-  MapPin,
   Stethoscope,
-  UserRound,
 } from 'lucide-react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+
+import { useNavigate, useParams } from 'react-router-dom'
 
 import ClienteLayout from '../components/ClienteLayout'
-import '../styles/ClienteDisponibilidadPage.css'
 
-type MedicoDemo = {
-  id: number
-  nombre: string
-  especialidad: string
-  sede: string
-  iniciales: string
-  horario: string
-  duracion: number
-}
+import {
+  clienteService,
+  formatearFecha,
+  formatearHora,
+} from '../../../services/clienteService'
 
-type FechaDemo = {
-  id: number
-  diaSemana: string
-  dia: string
-  mes: string
-  disponible: boolean
-}
+import type {
+  CitaCliente,
+} from '../../../services/clienteService'
 
-type HorarioDemo = {
-  hora: string
-  disponible: boolean
-}
+import type {
+  Consulta,
+} from '../../../services/promotorService'
 
-/*
- * DATOS TEMPORALES DE DEMOSTRACIÓN.
- * Se eliminarán cuando conectemos el frontend con Flask.
- *
- * La disponibilidad REAL NO se calculará en React.
- * El backend obtendrá:
- * - horario mensual del médico
- * - duración de la especialidad
- * - citas ya ocupadas
- * y devolverá únicamente los horarios disponibles.
- */
+import '../styles/ClienteConsultasPage.css'
 
-const medicosDemo: MedicoDemo[] = [
-  {
-    id: 1,
-    nombre: 'Dra. María López',
-    especialidad: 'Dermatología',
-    sede: 'Pro',
-    iniciales: 'ML',
-    horario: '9:00 a. m. - 5:00 p. m.',
-    duracion: 30,
-  },
-  {
-    id: 2,
-    nombre: 'Dr. Carlos Ramírez',
-    especialidad: 'Dermatología',
-    sede: 'Pro',
-    iniciales: 'CR',
-    horario: '8:00 a. m. - 1:00 p. m.',
-    duracion: 30,
-  },
-  {
-    id: 3,
-    nombre: 'Dra. Ana Torres',
-    especialidad: 'Dermatología',
-    sede: 'Pro',
-    iniciales: 'AT',
-    horario: '10:00 a. m. - 6:00 p. m.',
-    duracion: 30,
-  },
-]
-
-const fechasDemo: FechaDemo[] = [
-  {
-    id: 1,
-    diaSemana: 'Lun',
-    dia: '02',
-    mes: 'nov.',
-    disponible: true,
-  },
-  {
-    id: 2,
-    diaSemana: 'Mar',
-    dia: '03',
-    mes: 'nov.',
-    disponible: true,
-  },
-  {
-    id: 3,
-    diaSemana: 'Mié',
-    dia: '04',
-    mes: 'nov.',
-    disponible: true,
-  },
-  {
-    id: 4,
-    diaSemana: 'Jue',
-    dia: '05',
-    mes: 'nov.',
-    disponible: true,
-  },
-  {
-    id: 5,
-    diaSemana: 'Vie',
-    dia: '06',
-    mes: 'nov.',
-    disponible: true,
-  },
-]
-
-const horariosDemo: HorarioDemo[] = [
-  { hora: '8:00 a. m.', disponible: false },
-  { hora: '8:30 a. m.', disponible: false },
-  { hora: '9:00 a. m.', disponible: true },
-  { hora: '9:30 a. m.', disponible: true },
-  { hora: '10:00 a. m.', disponible: true },
-  { hora: '10:30 a. m.', disponible: true },
-  { hora: '11:00 a. m.', disponible: true },
-  { hora: '11:30 a. m.', disponible: true },
-  { hora: '12:00 p. m.', disponible: false },
-  { hora: '12:30 p. m.', disponible: false },
-  { hora: '3:00 p. m.', disponible: true },
-  { hora: '3:30 p. m.', disponible: true },
-  { hora: '4:00 p. m.', disponible: true },
-  { hora: '4:30 p. m.', disponible: true },
-  { hora: '5:00 p. m.', disponible: false },
-  { hora: '5:30 p. m.', disponible: false },
-]
-
-function ClienteDisponibilidadPage() {
+function ClienteConsultaDetallePage() {
   const navigate = useNavigate()
-  const [searchParams] = useSearchParams()
+  const { id } = useParams()
 
-  const consultaId = searchParams.get('consulta')
+  const [consulta, setConsulta] =
+    useState<Consulta | null>(null)
 
-  const [especialidad, setEspecialidad] = useState('Dermatología')
-  const [sede, setSede] = useState('Pro')
+  const [citas, setCitas] =
+    useState<CitaCliente[]>([])
 
-  const [medicoSeleccionado, setMedicoSeleccionado] =
-    useState<number>(1)
+  const [cargando, setCargando] =
+    useState(true)
 
-  const [fechaSeleccionada, setFechaSeleccionada] =
-    useState<number>(3)
+  const [error, setError] =
+    useState('')
 
-  const [horaSeleccionada, setHoraSeleccionada] =
-    useState<string | null>(null)
+  useEffect(() => {
+    let vigente = true
 
-  const [mostrarConfirmacion, setMostrarConfirmacion] =
-    useState(false)
+    setCargando(true)
+    setError('')
+    setConsulta(null)
+    setCitas([])
 
-  const [citaConfirmada, setCitaConfirmada] =
-    useState(false)
+    const idConsulta = Number(id)
 
-  const medicoActual =
-    medicosDemo.find(
-      (medico) => medico.id === medicoSeleccionado,
-    ) ?? medicosDemo[0]
-
-  const fechaActual =
-    fechasDemo.find(
-      (fecha) => fecha.id === fechaSeleccionada,
-    ) ?? fechasDemo[0]
-
-  const cambiarMedico = (idMedico: number) => {
-    setMedicoSeleccionado(idMedico)
-    setHoraSeleccionada(null)
-  }
-
-  const cambiarFecha = (idFecha: number) => {
-    setFechaSeleccionada(idFecha)
-    setHoraSeleccionada(null)
-  }
-
-  const continuarConfirmacion = () => {
-    if (!horaSeleccionada) {
+    if (
+      !Number.isSafeInteger(idConsulta) ||
+      idConsulta <= 0
+    ) {
+      setError('La consulta indicada no es válida.')
+      setCargando(false)
       return
     }
 
-    setMostrarConfirmacion(true)
-  }
+    Promise.all([
+      clienteService.listarConsultas(),
+      clienteService.listarCitas(),
+    ])
+      .then(([consultas, historial]) => {
+        if (!vigente) return
 
-  const volverDisponibilidad = () => {
-    setMostrarConfirmacion(false)
-  }
+        const encontrada = consultas.find(
+          (c) => c.id_consulta === idConsulta
+        )
 
-  const confirmarCita = () => {
-    /*
-     * Fronend temporal, luego el back volvera a validar :3
-     */
+        if (!encontrada) {
+          setError(
+            'La consulta no existe o no pertenece a tu cuenta.'
+          )
+          return
+        }
 
-    setCitaConfirmada(true)
-  }
+        setConsulta(encontrada)
 
-  if (citaConfirmada) {
-    return (
-      <ClienteLayout>
-        <div className="disponibilidad-page">
-          <section className="cita-exito-container">
-            <div className="cita-exito-card">
-              <div className="cita-exito-icon">
-                <CheckCircle2 size={44} />
-              </div>
+        setCitas(
+          historial
+            .filter(
+              (c) => c.id_consulta === idConsulta
+            )
+            .sort(
+              (a, b) =>
+                b.fecha_inicio.localeCompare(
+                  a.fecha_inicio
+                )
+            )
+        )
+      })
+      .catch((e: Error) => {
+        if (vigente) setError(e.message)
+      })
+      .finally(() => {
+        if (vigente) setCargando(false)
+      })
 
-              <span className="cita-exito-eyebrow">
-                Agendamiento completado
-              </span>
+    return () => {
+      vigente = false
+    }
+  }, [id])
 
-              <h1>¡Tu cita ha sido agendada!</h1>
+  const citaActiva = citas.find(
+    (c) => c.estado === 'AGENDADA'
+  )
 
-              <p className="cita-exito-description">
-                Tu cita médica quedó registrada correctamente.
-              </p>
+  const disponible =
+    consulta?.estado_consulta === 'DISPONIBLE'
 
-              <div className="cita-exito-resumen">
-                {consultaId && (
-                  <div className="exito-resumen-row">
-                    <span>Consulta</span>
-                    <strong>#{consultaId}</strong>
-                  </div>
-                )}
-
-                <div className="exito-resumen-row">
-                  <span>Especialidad</span>
-                  <strong>{especialidad}</strong>
-                </div>
-
-                <div className="exito-resumen-row">
-                  <span>Médico</span>
-                  <strong>{medicoActual.nombre}</strong>
-                </div>
-
-                <div className="exito-resumen-row">
-                  <span>Sede</span>
-                  <strong>Sede {sede}</strong>
-                </div>
-
-                <div className="exito-resumen-row">
-                  <span>Fecha</span>
-                  <strong>
-                    {fechaActual.diaSemana} {fechaActual.dia}{' '}
-                    de noviembre de 2026
-                  </strong>
-                </div>
-
-                <div className="exito-resumen-row">
-                  <span>Hora</span>
-                  <strong>{horaSeleccionada}</strong>
-                </div>
-              </div>
-
-              <div className="cita-email-notice">
-                <Mail size={20} />
-
-                <div>
-                  <strong>
-                    Revisa tu correo electrónico
-                  </strong>
-
-                  <p>
-                    Recibirás un mensaje de confirmación con
-                    los datos de tu cita.
-                  </p>
-                </div>
-              </div>
-
-              <div className="cita-exito-actions">
-                <button
-                  type="button"
-                  className="exito-secondary-button"
-                  onClick={() =>
-                    navigate('/cliente/consultas')
-                  }
-                >
-                  Mis consultas
-                </button>
-
-                <button
-                  type="button"
-                  className="exito-primary-button"
-                  onClick={() =>
-                    navigate('/cliente/citas')
-                  }
-                >
-                  Ver mis citas
-                  <ArrowRight size={16} />
-                </button>
-              </div>
-            </div>
-          </section>
-        </div>
-      </ClienteLayout>
-    )
-  }
-
-  if (mostrarConfirmacion) {
-    return (
-      <ClienteLayout>
-        <div className="disponibilidad-page">
-          <section className="disponibilidad-heading">
-            <div>
-              <span className="disponibilidad-eyebrow">
-                {consultaId
-                  ? `Agendando consulta #${consultaId}`
-                  : 'Disponibilidad médica'}
-              </span>
-
-              <h1>Confirma tu cita</h1>
-
-              <p>
-                Revisa cuidadosamente los datos antes de
-                confirmar el agendamiento.
-              </p>
-            </div>
-
-            <div className="disponibilidad-heading-icon">
-              <CheckCircle2 size={30} />
-            </div>
-          </section>
-
-          <section className="disponibilidad-steps">
-            <div className="disponibilidad-step completed">
-              <span>
-                <Check size={13} />
-              </span>
-              <strong>Especialidad</strong>
-            </div>
-
-            <div className="step-line completed" />
-
-            <div className="disponibilidad-step completed">
-              <span>
-                <Check size={13} />
-              </span>
-              <strong>Sede</strong>
-            </div>
-
-            <div className="step-line completed" />
-
-            <div className="disponibilidad-step completed">
-              <span>
-                <Check size={13} />
-              </span>
-              <strong>Médico</strong>
-            </div>
-
-            <div className="step-line completed" />
-
-            <div className="disponibilidad-step completed">
-              <span>
-                <Check size={13} />
-              </span>
-              <strong>Fecha y horario</strong>
-            </div>
-
-            <div className="step-line completed" />
-
-            <div className="disponibilidad-step active">
-              <span>5</span>
-              <strong>Confirmación</strong>
-            </div>
-          </section>
-
-          <section className="confirmacion-wrapper">
-            <div className="confirmacion-card">
-              <div className="confirmacion-card-header">
-                <div className="confirmacion-header-icon">
-                  <CalendarDays size={24} />
-                </div>
-
-                <div>
-                  <span>Resumen del agendamiento</span>
-                  <h2>Tu próxima cita médica</h2>
-                  <p>
-                    Verifica que todos los datos sean
-                    correctos.
-                  </p>
-                </div>
-              </div>
-
-              <div className="confirmacion-data-grid">
-                {consultaId && (
-                  <div className="confirmacion-data-item">
-                    <span>Consulta</span>
-                    <strong>#{consultaId}</strong>
-                  </div>
-                )}
-
-                <div className="confirmacion-data-item">
-                  <span>Especialidad</span>
-                  <strong>{especialidad}</strong>
-                </div>
-
-                <div className="confirmacion-data-item">
-                  <span>Médico</span>
-                  <strong>{medicoActual.nombre}</strong>
-                </div>
-
-                <div className="confirmacion-data-item">
-                  <span>Sede</span>
-                  <strong>Sede {sede}</strong>
-                </div>
-
-                <div className="confirmacion-data-item">
-                  <span>Fecha</span>
-                  <strong>
-                    {fechaActual.diaSemana} {fechaActual.dia}{' '}
-                    de noviembre de 2026
-                  </strong>
-                </div>
-
-                <div className="confirmacion-data-item">
-                  <span>Hora</span>
-                  <strong>{horaSeleccionada}</strong>
-                </div>
-
-                <div className="confirmacion-data-item">
-                  <span>Duración</span>
-                  <strong>
-                    {medicoActual.duracion} minutos
-                  </strong>
-                </div>
-              </div>
-
-              <div className="confirmacion-medico-box">
-                <div className="medico-avatar">
-                  {medicoActual.iniciales}
-                </div>
-
-                <div>
-                  <span>Serás atendido por</span>
-                  <strong>{medicoActual.nombre}</strong>
-
-                  <p>
-                    {especialidad} · Sede {sede}
-                  </p>
-                </div>
-              </div>
-
-              <div className="confirmacion-email-box">
-                <Mail size={19} />
-
-                <div>
-                  <strong>Confirmación por correo</strong>
-
-                  <p>
-                    Después de confirmar tu cita recibirás
-                    un correo electrónico con los datos del
-                    agendamiento.
-                  </p>
-                </div>
-              </div>
-
-              <div className="confirmacion-actions">
-                <button
-                  type="button"
-                  className="confirmacion-back-button"
-                  onClick={volverDisponibilidad}
-                >
-                  <ArrowLeft size={16} />
-                  Volver y modificar
-                </button>
-
-                <button
-                  type="button"
-                  className="confirmacion-submit-button"
-                  onClick={confirmarCita}
-                >
-                  <Check size={16} />
-                  Confirmar cita
-                </button>
-              </div>
-            </div>
-          </section>
-        </div>
-      </ClienteLayout>
-    )
-  }
+  const pagada =
+    consulta?.estado_pago === 'PAGADA'
 
   return (
     <ClienteLayout>
-      <div className="disponibilidad-page">
-        <section className="disponibilidad-heading">
+      <div className="consultas-page">
+        <button
+          type="button"
+          className="consulta-secondary-button"
+          onClick={() =>
+            navigate('/cliente/consultas')
+          }
+        >
+          <ArrowLeft size={17} />
+          Volver a mis consultas
+        </button>
+
+        <section className="consultas-heading">
           <div>
-            <span className="disponibilidad-eyebrow">
-              {consultaId
-                ? `Agendando consulta #${consultaId}`
-                : 'Disponibilidad médica'}
+            <span className="consultas-eyebrow">
+              Información de la consulta
             </span>
 
-            <h1>Encuentra tu próxima cita</h1>
+            <h1>Detalle de consulta</h1>
 
             <p>
-              Consulta los médicos disponibles y selecciona
-              la fecha y horario que prefieras.
+              Revisa el estado, vigencia e historial
+              de tu consulta adquirida.
             </p>
           </div>
 
-          <div className="disponibilidad-heading-icon">
-            <CalendarDays size={30} />
+          <div className="consultas-heading-icon">
+            <Stethoscope size={30} />
           </div>
         </section>
 
-        <section className="disponibilidad-steps">
-          <div className="disponibilidad-step active">
-            <span>1</span>
-            <strong>Especialidad</strong>
-          </div>
+        {cargando && (
+          <p role="status">
+            Cargando información...
+          </p>
+        )}
 
-          <div className="step-line" />
+        {error && (
+          <p role="alert">{error}</p>
+        )}
 
-          <div className="disponibilidad-step active">
-            <span>2</span>
-            <strong>Sede</strong>
-          </div>
-
-          <div className="step-line" />
-
-          <div className="disponibilidad-step active">
-            <span>3</span>
-            <strong>Médico</strong>
-          </div>
-
-          <div className="step-line" />
-
-          <div className="disponibilidad-step active">
-            <span>4</span>
-            <strong>Fecha y horario</strong>
-          </div>
-
-          <div className="step-line" />
-
-          <div className="disponibilidad-step">
-            <span>5</span>
-            <strong>Confirmación</strong>
-          </div>
-        </section>
-
-        <div className="disponibilidad-content">
-          <aside className="disponibilidad-filters-card">
-            <div className="disponibilidad-filter-block">
-              <div className="filter-title">
-                <Stethoscope size={17} />
-
-                <div>
-                  <strong>Especialidad</strong>
-                  <span>Tipo de atención</span>
+        {consulta && (
+          <>
+            <article className="consulta-card">
+              <div className="consulta-main">
+                <div className="consulta-icon">
+                  <Stethoscope size={25} />
                 </div>
-              </div>
 
-              <select
-                value={especialidad}
-                onChange={(event) =>
-                  setEspecialidad(event.target.value)
-                }
-              >
-                <option value="Dermatología">
-                  Dermatología
-                </option>
+                <div className="consulta-title">
+                  <div className="consulta-title-row">
+                    <div>
+                      <span className="consulta-number">
+                        Consulta #{consulta.id_consulta}
+                      </span>
 
-                <option value="Cardiología">
-                  Cardiología
-                </option>
-
-                <option value="Medicina General">
-                  Medicina General
-                </option>
-
-                <option value="Oftalmología">
-                  Oftalmología
-                </option>
-              </select>
-            </div>
-
-            <div className="filter-separator" />
-
-            <div className="disponibilidad-filter-block">
-              <div className="filter-title">
-                <MapPin size={17} />
-
-                <div>
-                  <strong>Sede</strong>
-                  <span>Lugar de atención</span>
-                </div>
-              </div>
-
-              <select
-                value={sede}
-                onChange={(event) =>
-                  setSede(event.target.value)
-                }
-              >
-                <option value="Pro">Sede Pro</option>
-
-                <option value="Izaguirre">
-                  Sede Izaguirre
-                </option>
-              </select>
-            </div>
-
-            <div className="duracion-info">
-              <Clock3 size={18} />
-
-              <div>
-                <strong>Duración de la consulta</strong>
-
-                <p>
-                  Cada atención de {especialidad} tiene una
-                  duración definida por la clínica.
-                </p>
-
-                <span>
-                  Ejemplo actual: {medicoActual.duracion}{' '}
-                  minutos
-                </span>
-              </div>
-            </div>
-
-            <div className="rotacion-info">
-              <CalendarDays size={18} />
-
-              <div>
-                <strong>Horarios del mes</strong>
-
-                <p>
-                  La disponibilidad corresponde al horario
-                  asignado al médico durante el mes
-                  seleccionado.
-                </p>
-              </div>
-            </div>
-          </aside>
-
-          <section className="medicos-panel">
-            <div className="panel-heading">
-              <span>Médicos</span>
-
-              <h2>Médicos disponibles</h2>
-
-              <p>
-                Selecciona un médico para consultar sus
-                horarios.
-              </p>
-            </div>
-
-            <div className="medicos-list">
-              {medicosDemo.map((medico) => {
-                const seleccionado =
-                  medicoSeleccionado === medico.id
-
-                return (
-                  <button
-                    key={medico.id}
-                    type="button"
-                    className={`medico-card ${
-                      seleccionado ? 'selected' : ''
-                    }`}
-                    onClick={() =>
-                      cambiarMedico(medico.id)
-                    }
-                  >
-                    <div className="medico-card-top">
-                      <div className="medico-avatar">
-                        {medico.iniciales}
-                      </div>
-
-                      <div className="medico-info">
-                        <strong>{medico.nombre}</strong>
-                        <span>{medico.especialidad}</span>
-                        <small>Sede {medico.sede}</small>
-                      </div>
-
-                      <div
-                        className={`medico-radio ${
-                          seleccionado ? 'selected' : ''
-                        }`}
-                      >
-                        {seleccionado && (
-                          <Check size={13} />
-                        )}
-                      </div>
+                      <h2>
+                        {
+                          citaActiva?.doctor
+                            ?.especialidad?.nombre
+                          ?? 'Consulta médica'
+                        }
+                      </h2>
                     </div>
 
-                    <div className="medico-card-bottom">
-                      <div>
-                        <Clock3 size={15} />
-
-                        <span>
-                          <small>Horario del mes</small>
-                          <strong>{medico.horario}</strong>
-                        </span>
-                      </div>
-
-                      <div>
-                        <Stethoscope size={15} />
-
-                        <span>
-                          <small>Duración</small>
-                          <strong>
-                            {medico.duracion} min
-                          </strong>
-                        </span>
-                      </div>
-                    </div>
-                  </button>
-                )
-              })}
-            </div>
-          </section>
-
-          <section className="horarios-panel">
-            <div className="panel-heading horarios-heading">
-              <div>
-                <span>Disponibilidad</span>
-
-                <h2>Selecciona fecha y horario</h2>
-
-                <p>
-                  Horarios disponibles de{' '}
-                  <strong>{medicoActual.nombre}</strong>.
-                </p>
-              </div>
-
-              <CalendarDays size={22} />
-            </div>
-
-            <div className="month-navigation">
-              <button
-                type="button"
-                aria-label="Mes anterior"
-              >
-                <ChevronLeft size={17} />
-              </button>
-
-              <strong>Noviembre 2026</strong>
-
-              <button
-                type="button"
-                aria-label="Mes siguiente"
-              >
-                <ChevronRight size={17} />
-              </button>
-            </div>
-
-            <div className="fechas-navigation">
-              <button
-                type="button"
-                className="fecha-arrow"
-                aria-label="Fechas anteriores"
-              >
-                <ChevronLeft size={17} />
-              </button>
-
-              <div className="fechas-list">
-                {fechasDemo.map((fecha) => (
-                  <button
-                    key={fecha.id}
-                    type="button"
-                    disabled={!fecha.disponible}
-                    className={`fecha-card ${
-                      fechaSeleccionada === fecha.id
-                        ? 'selected'
-                        : ''
-                    }`}
-                    onClick={() =>
-                      cambiarFecha(fecha.id)
-                    }
-                  >
-                    <span>{fecha.diaSemana}</span>
-                    <strong>{fecha.dia}</strong>
-                    <small>{fecha.mes}</small>
-                  </button>
-                ))}
-              </div>
-
-              <button
-                type="button"
-                className="fecha-arrow"
-                aria-label="Fechas siguientes"
-              >
-                <ChevronRight size={17} />
-              </button>
-            </div>
-
-            <div className="horario-summary">
-              <CalendarDays size={16} />
-
-              <span>
-                <small>Fecha seleccionada</small>
-
-                <strong>
-                  {fechaActual.diaSemana} {fechaActual.dia}{' '}
-                  de noviembre
-                </strong>
-              </span>
-            </div>
-
-            <div className="horarios-grid">
-              {horariosDemo.map((horario) => {
-                const seleccionado =
-                  horaSeleccionada === horario.hora
-
-                return (
-                  <button
-                    key={horario.hora}
-                    type="button"
-                    disabled={!horario.disponible}
-                    className={`horario-button ${
-                      seleccionado ? 'selected' : ''
-                    }`}
-                    onClick={() =>
-                      setHoraSeleccionada(horario.hora)
-                    }
-                  >
-                    <strong>{horario.hora}</strong>
-
-                    <span>
-                      {horario.disponible
-                        ? seleccionado
-                          ? 'Seleccionado'
-                          : 'Disponible'
-                        : 'No disponible'}
+                    <span
+                      className={
+                        `consulta-status ${
+                          consulta.estado_consulta
+                            .toLowerCase()
+                        }`
+                      }
+                    >
+                      {consulta.estado_consulta}
                     </span>
-                  </button>
-                )
-              })}
-            </div>
+                  </div>
 
-            <div className="disponibilidad-footer">
-              {horaSeleccionada ? (
-                <div className="seleccion-resumen">
-                  <Check size={16} />
+                  <p>
+                    Adquirida mediante {consulta.canal}
+                  </p>
+                </div>
+              </div>
+
+              <div className="consulta-information-grid">
+                <div className="consulta-information-item">
+                  <CalendarDays size={18} />
 
                   <div>
-                    <span>Horario seleccionado</span>
+                    <span>Fecha de adquisición</span>
 
                     <strong>
-                      {fechaActual.dia}/11/2026 ·{' '}
-                      {horaSeleccionada}
+                      {
+                        formatearFecha(
+                          consulta.fecha_compra
+                        )
+                      }
                     </strong>
                   </div>
                 </div>
-              ) : (
-                <div className="seleccion-resumen empty">
-                  <Clock3 size={16} />
+
+                <div className="consulta-information-item">
+                  <Clock3 size={18} />
 
                   <div>
-                    <span>Selecciona un horario</span>
+                    <span>Fecha de vencimiento</span>
 
                     <strong>
-                      Elige una hora disponible para
-                      continuar
+                      {
+                        formatearFecha(
+                          consulta.fecha_vencimiento
+                        )
+                      }
                     </strong>
+                  </div>
+                </div>
+
+                <div className="consulta-information-item">
+                  <div>
+                    <span>Importe</span>
+
+                    <strong>
+                      S/ {
+                        Number(consulta.precio)
+                          .toFixed(2)
+                      }
+                    </strong>
+                  </div>
+                </div>
+
+                <div className="consulta-information-item">
+                  <CheckCircle2 size={18} />
+
+                  <div>
+                    <span>Estado de pago</span>
+
+                    <strong>
+                      {pagada ? 'Pagada' : 'Pendiente'}
+                    </strong>
+                  </div>
+                </div>
+
+                <div className="consulta-information-item">
+                  <div>
+                    <span>Reprogramaciones restantes</span>
+
+                    <strong>
+                      {
+                        consulta.reprogramaciones_restantes
+                        ?? 'No disponible'
+                      }
+                    </strong>
+                  </div>
+                </div>
+              </div>
+
+              {!pagada && (
+                <div className="consulta-message">
+                  <div>
+                    <strong>Pago pendiente</strong>
+
+                    <p>
+                      Debes completar el pago antes
+                      de recibir atención médica.
+                    </p>
                   </div>
                 </div>
               )}
 
-              <button
-                type="button"
-                className="continuar-button"
-                disabled={!horaSeleccionada}
-                onClick={continuarConfirmacion}
-              >
-                Continuar
-                <ArrowRight size={16} />
-              </button>
-            </div>
-          </section>
-        </div>
+              <div className="consulta-actions">
+                {disponible && (
+                  <button
+                    type="button"
+                    className="consulta-primary-button"
+                    onClick={() =>
+                      navigate(
+                        `/cliente/disponibilidad?consulta=${consulta.id_consulta}`
+                      )
+                    }
+                  >
+                    Agendar cita
+                    <ArrowRight size={16} />
+                  </button>
+                )}
 
-        <div className="disponibilidad-legend">
-          <span>
-            <i className="legend-dot disponible" />
-            Disponible
-          </span>
+                {citaActiva && (
+                  <button
+                    type="button"
+                    className="consulta-primary-button"
+                    onClick={() =>
+                      navigate('/cliente/citas')
+                    }
+                  >
+                    Gestionar cita
+                    <ArrowRight size={16} />
+                  </button>
+                )}
+              </div>
+            </article>
 
-          <span>
-            <i className="legend-dot seleccionado" />
-            Seleccionado
-          </span>
+            <section className="consultas-list">
+              <h2>Historial de citas</h2>
 
-          <span>
-            <i className="legend-dot ocupado" />
-            No disponible
-          </span>
+              {citas.length === 0 && (
+                <article className="consulta-card">
+                  <p>
+                    Todavía no tienes citas asociadas
+                    a esta consulta.
+                  </p>
+                </article>
+              )}
 
-          <span className="legend-note">
-            <UserRound size={14} />
-            Los horarios pueden variar cada mes según la
-            programación de cada médico.
-          </span>
-        </div>
+              {citas.map((cita) => (
+                <article
+                  key={cita.id_cita}
+                  className="consulta-card"
+                >
+                  <div className="consulta-main">
+                    <div className="consulta-icon">
+                      <CalendarDays size={23} />
+                    </div>
 
-        {consultaId && (
-          <button
-            type="button"
-            className="volver-consulta-button"
-            onClick={() => navigate(-1)}
-          >
-            <ArrowLeft size={15} />
-            Volver a la consulta
-          </button>
+                    <div className="consulta-title">
+                      <div className="consulta-title-row">
+                        <div>
+                          <span className="consulta-number">
+                            Cita #{cita.id_cita}
+                          </span>
+
+                          <h2>
+                            {
+                              cita.doctor?.especialidad
+                                ?.nombre
+                              ?? 'Consulta médica'
+                            }
+                          </h2>
+                        </div>
+
+                        <span
+                          className={
+                            `consulta-status ${
+                              cita.estado.toLowerCase()
+                            }`
+                          }
+                        >
+                          {cita.estado.replaceAll('_', ' ')}
+                        </span>
+                      </div>
+
+                      <p>
+                        {
+                          cita.doctor?.usuario?.nombres
+                          ?? ''
+                        }{' '}
+                        {
+                          cita.doctor?.usuario?.apellidos
+                          ?? ''
+                        }
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="consulta-information-grid">
+                    <div className="consulta-information-item">
+                      <div>
+                        <span>Fecha de atención</span>
+
+                        <strong>
+                          {
+                            formatearFecha(
+                              cita.fecha_inicio
+                            )
+                          }
+                        </strong>
+                      </div>
+                    </div>
+
+                    <div className="consulta-information-item">
+                      <div>
+                        <span>Horario</span>
+
+                        <strong>
+                          {
+                            formatearHora(
+                              cita.fecha_inicio
+                            )
+                          }
+                          {' - '}
+                          {
+                            formatearHora(
+                              cita.fecha_fin
+                            )
+                          }
+                        </strong>
+                      </div>
+                    </div>
+
+                    <div className="consulta-information-item">
+                      <div>
+                        <span>Sede</span>
+
+                        <strong>
+                          {cita.sede?.nombre ?? 'No registrada'}
+                        </strong>
+                      </div>
+                    </div>
+
+                    <div className="consulta-information-item">
+                      <div>
+                        <span>Duración</span>
+
+                        <strong>
+                          {cita.duracion_minutos} minutos
+                        </strong>
+                      </div>
+                    </div>
+                  </div>
+
+                  {cita.motivo_cancelacion && (
+                    <div className="consulta-message">
+                      <div>
+                        <strong>Motivo de cancelación</strong>
+
+                        <p>{cita.motivo_cancelacion}</p>
+                      </div>
+                    </div>
+                  )}
+                </article>
+              ))}
+            </section>
+          </>
         )}
       </div>
     </ClienteLayout>
   )
 }
 
-export default ClienteDisponibilidadPage
+export default ClienteConsultaDetallePage
