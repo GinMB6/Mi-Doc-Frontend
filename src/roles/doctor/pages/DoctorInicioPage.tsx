@@ -1,26 +1,120 @@
+import { useEffect, useState } from 'react'
 import {
-  ArrowRight,
-  CalendarCheck,
-  CalendarDays,
-  CheckCircle2,
-  Clock3,
-  UserRound,
+  ArrowRight, CalendarCheck, CalendarDays,
+  CheckCircle2, Clock3, UserRound,
 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 
 import DoctorLayout from '../components/DoctorLayout'
+import { obtenerSesion } from '../../../services/api'
+import { fechaActualLima } from '../../../services/clienteService'
+import {
+  doctorService, obtenerInicioCita, formatearHoraDoctor,
+} from '../../../services/doctorService'
+import type { CitaDoctor } from '../../../services/doctorService'
+
 import '../styles/DoctorPages.css'
 
 function DoctorInicioPage() {
   const navigate = useNavigate()
 
+  const [citas, setCitas] = useState<CitaDoctor[]>([])
+  const [cargando, setCargando] = useState(true)
+  const [error, setError] = useState('')
+  const [revision, setRevision] = useState(0)
+
+  const usuario = obtenerSesion()?.usuario
+  const nombre = usuario?.nombres.split(' ')[0]
+  const hoy = fechaActualLima()
+
+  const fechaVisible = new Intl.DateTimeFormat('es-PE', {
+    timeZone: 'America/Lima',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(new Date())
+
+  useEffect(() => {
+    let vigente = true
+
+    setCargando(true)
+    setError('')
+
+    doctorService.consultarAgenda(hoy)
+      .then(respuesta => {
+        if (vigente) setCitas(respuesta.citas)
+      })
+      .catch(e => {
+        if (vigente) {
+          setError(
+            e instanceof Error
+              ? e.message
+              : 'No se pudo cargar la agenda médica.'
+          )
+        }
+      })
+      .finally(() => {
+        if (vigente) setCargando(false)
+      })
+
+    return () => { vigente = false }
+  }, [hoy, revision])
+
+  const atendidas = citas.filter(c => c.estado === 'ATENDIDA')
+
+  const proximaCita = citas
+    .filter(c =>
+      c.estado === 'AGENDADA' &&
+      obtenerInicioCita(c).getTime() > Date.now()
+    )
+    .sort((a, b) =>
+      obtenerInicioCita(a).getTime() -
+      obtenerInicioCita(b).getTime()
+    )[0]
+
+  const indicadores = [
+    {
+      titulo: 'Citas de hoy',
+      valor: citas.length,
+      icono: CalendarCheck,
+    },
+    {
+      titulo: 'Próxima cita',
+      valor: proximaCita
+        ? formatearHoraDoctor(proximaCita.hora)
+        : 'Sin citas',
+      icono: Clock3,
+    },
+    {
+      titulo: 'Atendidas hoy',
+      valor: atendidas.length,
+      icono: CheckCircle2,
+    },
+  ]
+
+  const accesos = [
+    {
+      titulo: 'Ver mi agenda',
+      descripcion: 'Revisa tus citas asignadas por día',
+      ruta: '/doctor/agenda',
+      icono: CalendarDays,
+    },
+    {
+      titulo: 'Mis citas',
+      descripcion: 'Consulta próximas e historial',
+      ruta: '/doctor/citas',
+      icono: CalendarCheck,
+    },
+  ]
+
   return (
     <DoctorLayout>
       <div className="doctor-page">
+
         <section className="doctor-heading">
           <div>
             <span>Portal médico</span>
-            <h1>¡Buenos días, Dr. Carlos!</h1>
+            <h1>{nombre ? `¡Hola, ${nombre}!` : 'Bienvenido a MiDoc'}</h1>
             <p>
               Aquí tienes un resumen de tus atenciones
               programadas para hoy.
@@ -29,43 +123,43 @@ function DoctorInicioPage() {
 
           <div className="doctor-date">
             <CalendarDays size={18} />
-            22 de octubre de 2026
+            {fechaVisible}
           </div>
         </section>
 
-        <section className="doctor-summary-grid">
-          <article className="doctor-summary-card">
-            <div className="doctor-summary-icon">
-              <CalendarCheck size={20} />
-            </div>
+        {error && (
+          <section className="doctor-section-card" role="alert">
+            <p>{error}</p>
 
-            <div>
-              <span>Citas de hoy</span>
-              <strong>5</strong>
-            </div>
-          </article>
+            <button
+              type="button"
+              className="doctor-view-button"
+              onClick={() => setRevision(actual => actual + 1)}
+            >
+              Intentar nuevamente
+            </button>
+          </section>
+        )}
 
-          <article className="doctor-summary-card">
-            <div className="doctor-summary-icon">
-              <Clock3 size={20} />
-            </div>
+        <section className="doctor-summary-grid" aria-busy={cargando}>
+          {indicadores.map(indicador => {
+            const Icono = indicador.icono
 
-            <div>
-              <span>Próxima cita</span>
-              <strong>10:30 a. m.</strong>
-            </div>
-          </article>
+            return (
+              <article className="doctor-summary-card" key={indicador.titulo}>
+                <div className="doctor-summary-icon">
+                  <Icono size={20} />
+                </div>
 
-          <article className="doctor-summary-card">
-            <div className="doctor-summary-icon">
-              <CheckCircle2 size={20} />
-            </div>
-
-            <div>
-              <span>Atendidas hoy</span>
-              <strong>2</strong>
-            </div>
-          </article>
+                <div>
+                  <span>{indicador.titulo}</span>
+                  <strong>
+                    {cargando || error ? '—' : indicador.valor}
+                  </strong>
+                </div>
+              </article>
+            )
+          })}
         </section>
 
         <section className="doctor-section-card">
@@ -84,9 +178,24 @@ function DoctorInicioPage() {
             </div>
 
             <div className="doctor-next-patient">
-              <span>10:30 a. m.</span>
-              <strong>María Fernanda López</strong>
-              <p>Consulta de Cardiología · Sede Pro</p>
+              {cargando ? (
+                <strong>Consultando agenda...</strong>
+              ) : error ? (
+                <strong>Información no disponible</strong>
+              ) : proximaCita ? (
+                <>
+                  <span>{formatearHoraDoctor(proximaCita.hora)}</span>
+                  <strong>{proximaCita.paciente}</strong>
+                  <p>
+                    {proximaCita.especialidad} · {proximaCita.sede}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <strong>No tienes más citas próximas para hoy</strong>
+                  <p>Revisa tu agenda para consultar otras fechas.</p>
+                </>
+              )}
             </div>
 
             <button
@@ -108,39 +217,29 @@ function DoctorInicioPage() {
           </div>
 
           <div className="doctor-quick-grid">
-            <button
-              type="button"
-              onClick={() => navigate('/doctor/agenda')}
-            >
-              <CalendarDays size={22} />
+            {accesos.map(acceso => {
+              const Icono = acceso.icono
 
-              <div>
-                <strong>Ver mi agenda</strong>
-                <span>
-                  Revisa tus citas asignadas por día
-                </span>
-              </div>
+              return (
+                <button
+                  type="button"
+                  key={acceso.ruta}
+                  onClick={() => navigate(acceso.ruta)}
+                >
+                  <Icono size={22} />
 
-              <ArrowRight size={17} />
-            </button>
+                  <div>
+                    <strong>{acceso.titulo}</strong>
+                    <span>{acceso.descripcion}</span>
+                  </div>
 
-            <button
-              type="button"
-              onClick={() => navigate('/doctor/citas')}
-            >
-              <CalendarCheck size={22} />
-
-              <div>
-                <strong>Mis citas</strong>
-                <span>
-                  Consulta próximas e historial
-                </span>
-              </div>
-
-              <ArrowRight size={17} />
-            </button>
+                  <ArrowRight size={17} />
+                </button>
+              )
+            })}
           </div>
         </section>
+
       </div>
     </DoctorLayout>
   )
