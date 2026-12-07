@@ -33,6 +33,8 @@ import {
   seleccionarPerfil,
 } from '../../services/perfilService'
 
+import ErrorCampo from '../../ui/ErrorCampo'
+import { enfocarElemento, useErroresCampos } from '../../ui/useErroresCampos'
 import '../styles/LoginPage.css'
 
 function LoginPage() {
@@ -59,6 +61,8 @@ function LoginPage() {
 
   const [cargando, setCargando] = useState(false)
   const [error, setError] = useState('')
+  const { errores, mostrarErrores, limpiarError, describirCampo } =
+    useErroresCampos<'dni' | 'contrasena'>()
 
   const ingresar = async (
     event: FormEvent<HTMLFormElement>
@@ -69,17 +73,10 @@ function LoginPage() {
 
     setError('')
 
-    if (!/^\d{8}$/.test(dni)) {
-      setError(
-        'Ingresa un DNI válido de 8 dígitos.'
-      )
-      return
-    }
-
-    if (!contrasena) {
-      setError('Ingresa tu contraseña.')
-      return
-    }
+    if (mostrarErrores({
+      dni: /^\d{8}$/.test(dni) ? undefined : 'Ingresa los 8 dígitos de tu DNI.',
+      contrasena: contrasena ? undefined : 'Ingresa tu contraseña.',
+    })) return
 
     setCargando(true)
 
@@ -103,6 +100,7 @@ function LoginPage() {
 
       setRolDetectado(datos.usuario.rol)
       setPerfilesDisponibles(perfiles)
+      enfocarElemento('titulo-perfiles')
 
     } catch (err) {
       cerrarSesion()
@@ -187,7 +185,7 @@ function LoginPage() {
               Portal MiDoc
             </span>
 
-            <h1>
+            <h1 id="titulo-perfiles" tabIndex={-1}>
               {rolDetectado
                 ? `¡Hola, ${sesion?.usuario.nombres ?? 'bienvenido'}!`
                 : 'Bienvenido de nuevo'}
@@ -206,6 +204,7 @@ function LoginPage() {
             <form
               onSubmit={ingresar}
               className="login-form"
+              noValidate
             >
 
               <div className="form-group">
@@ -220,6 +219,7 @@ function LoginPage() {
 
                   <input
                     id="dni"
+                    name="dni"
                     type="text"
                     inputMode="numeric"
                     maxLength={8}
@@ -228,6 +228,7 @@ function LoginPage() {
                     value={dni}
                     disabled={cargando}
                     required
+                    {...describirCampo('dni')}
                     onChange={event => {
                       setDni(
                         event.target.value
@@ -235,11 +236,14 @@ function LoginPage() {
                           .slice(0, 8)
                       )
 
+                      limpiarError('dni')
                       setError('')
                     }}
                   />
 
                 </div>
+
+                <ErrorCampo campo="dni" mensaje={errores.dni} />
 
               </div>
 
@@ -272,6 +276,7 @@ function LoginPage() {
 
                   <input
                     id="contrasena"
+                    name="contrasena"
                     type={
                       mostrarContrasena
                         ? 'text'
@@ -282,11 +287,13 @@ function LoginPage() {
                     value={contrasena}
                     disabled={cargando}
                     required
+                    {...describirCampo('contrasena')}
                     onChange={event => {
                       setContrasena(
                         event.target.value
                       )
 
+                      limpiarError('contrasena')
                       setError('')
                     }}
                   />
@@ -294,11 +301,8 @@ function LoginPage() {
                   <button
                     type="button"
                     className="password-toggle"
-                    aria-label={
-                      mostrarContrasena
-                        ? 'Ocultar contraseña'
-                        : 'Mostrar contraseña'
-                    }
+                    aria-label="Mostrar contraseña"
+                    aria-pressed={mostrarContrasena}
                     onClick={() =>
                       setMostrarContrasena(
                         anterior => !anterior
@@ -314,6 +318,7 @@ function LoginPage() {
 
                 </div>
 
+                <ErrorCampo campo="contrasena" mensaje={errores.contrasena} />
               </div>
 
               <button
@@ -407,15 +412,7 @@ function LoginPage() {
 
           {error && (
 
-            <p
-              role="alert"
-              style={{
-                color: '#c62828',
-                fontSize: '14px',
-                marginTop: '12px',
-                marginBottom: '12px',
-              }}
-            >
+            <p role="alert" className="aviso-error">
               {error}
             </p>
 

@@ -86,7 +86,7 @@ function validarNombre(
   if (
     !texto ||
     texto.length > 100 ||
-    !/^[\p{L} '’\-]+$/u.test(texto) ||
+    !/^[\p{L} '’-]+$/u.test(texto) ||
     !/\p{L}/u.test(texto)
   ) {
     throw new Error(
@@ -159,31 +159,35 @@ function validarFechaNacimiento(
 export function validarDatosCliente(
   datos: DatosClienteRegistro
 ): DatosClienteRegistro {
-  return {
-    dni: normalizarDni(datos.dni),
+  const { datosNormalizados, errores } = evaluarDatosCliente(datos)
+  const primerError = Object.values(errores)[0]
+  if (primerError) throw new Error(primerError)
+  return datosNormalizados
+}
 
-    nombres: validarNombre(
-      datos.nombres,
-      'nombres'
-    ),
-
-    apellidos: validarNombre(
-      datos.apellidos,
-      'apellidos'
-    ),
-
-    telefono: normalizarTelefono(
-      datos.telefono
-    ),
-
-    correo: normalizarCorreo(
-      datos.correo
-    ),
-
-    fechaNacimiento: validarFechaNacimiento(
-      datos.fechaNacimiento
-    ),
+export function evaluarDatosCliente(datos: DatosClienteRegistro) {
+  type Campo = keyof DatosClienteRegistro
+  const validadores: Record<Campo, (valor: string) => string> = {
+    dni: normalizarDni,
+    nombres: valor => validarNombre(valor, 'nombres'),
+    apellidos: valor => validarNombre(valor, 'apellidos'),
+    telefono: normalizarTelefono,
+    correo: normalizarCorreo,
+    fechaNacimiento: validarFechaNacimiento,
   }
+
+  const datosNormalizados = { ...datos }
+  const errores: Partial<Record<Campo, string>> = {}
+
+  for (const campo of Object.keys(validadores) as Campo[]) {
+    try {
+      datosNormalizados[campo] = validadores[campo](datos[campo])
+    } catch (error) {
+      errores[campo] = error instanceof Error ? error.message : 'Revisa este dato.'
+    }
+  }
+
+  return { datosNormalizados, errores }
 }
 
 // ==========================================
@@ -250,9 +254,9 @@ export async function enviarCodigoVerificacion(
 // COMPATIBILIDAD CON COMPONENTES ANTERIORES
 // ==========================================
 
-export async function verificarCodigoRegistro(
-  _datos: VerificarCodigoRequest
-): Promise<VerificarCodigoResponse> {
+export const verificarCodigoRegistro: (
+  datos: VerificarCodigoRequest
+) => Promise<VerificarCodigoResponse> = async () => {
 
   throw new Error(
     'La verificación se realiza mediante ' +

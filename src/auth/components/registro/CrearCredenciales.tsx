@@ -5,11 +5,14 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  Circle,
   Eye,
   EyeOff,
   LockKeyhole,
   ShieldCheck,
 } from 'lucide-react'
+import ErrorCampo from '../../../ui/ErrorCampo'
+import { useErroresCampos } from '../../../ui/useErroresCampos'
 
 interface CrearCredencialesProps {
   onCrearCuenta: (contrasena: string) => void | Promise<void>
@@ -29,40 +32,33 @@ function CrearCredenciales({
     useState(false)
   const [error, setError] = useState('')
   const [enviando, setEnviando] = useState(false)
+  const { errores, mostrarErrores, limpiarError, describirCampo } =
+    useErroresCampos<'registro-contrasena' | 'confirmar-contrasena'>()
 
-  const tieneLongitud = contrasena.length >= 8
-  const tieneMayuscula = /[A-Z]/.test(contrasena)
-  const tieneMinuscula = /[a-z]/.test(contrasena)
-  const tieneNumero = /\d/.test(contrasena)
-
-  const contrasenaValida =
-    tieneLongitud &&
-    tieneMayuscula &&
-    tieneMinuscula &&
-    tieneNumero
+  const requisitos = [
+    { texto: 'De 8 a 72 caracteres', cumple: contrasena.length >= 8 && contrasena.length <= 72 },
+    { texto: 'Una letra mayúscula', cumple: /[A-Z]/.test(contrasena) },
+    { texto: 'Una letra minúscula', cumple: /[a-z]/.test(contrasena) },
+    { texto: 'Un número', cumple: /\d/.test(contrasena) },
+  ]
 
   const crearCuenta = async (
     event: FormEvent<HTMLFormElement>
   ) => {
     event.preventDefault()
+    if (enviando) return
     setError('')
 
-    if (!contrasena || !confirmarContrasena) {
-      setError('Completa ambos campos de contraseña.')
-      return
-    }
-
-    if (!contrasenaValida) {
-      setError(
-        'La contraseña no cumple todos los requisitos.'
-      )
-      return
-    }
-
-    if (contrasena !== confirmarContrasena) {
-      setError('Las contraseñas no coinciden.')
-      return
-    }
+    if (mostrarErrores({
+      'registro-contrasena': !contrasena
+        ? 'Ingresa una contraseña.'
+        : requisitos.every(requisito => requisito.cumple)
+          ? undefined
+          : 'Completa los requisitos de la contraseña.',
+      'confirmar-contrasena': !confirmarContrasena
+        ? 'Repite tu contraseña.'
+        : contrasena !== confirmarContrasena ? 'Las contraseñas no coinciden.' : undefined,
+    })) return
 
     setEnviando(true)
 
@@ -93,7 +89,7 @@ function CrearCredenciales({
       </div>
 
       <div className="register-heading">
-        <h1>Crea tu contraseña</h1>
+        <h1 id="titulo-paso-registro" tabIndex={-1}>Crea tu contraseña</h1>
 
         <p>
           Protege tu cuenta MiDoc. Después te
@@ -118,28 +114,30 @@ function CrearCredenciales({
       <form
         className="register-form"
         onSubmit={crearCuenta}
+        noValidate
       >
         <div className="register-form-group">
           <label htmlFor="registro-contrasena">
             Contraseña
           </label>
 
-          <div
-            className={`register-input ${
-              error ? 'register-input-error' : ''
-            }`}
-          >
+          <div className="register-input">
             <LockKeyhole size={20} />
 
             <input
               id="registro-contrasena"
+              name="contrasena"
               type={mostrarContrasena ? 'text' : 'password'}
               autoComplete="new-password"
               placeholder="Crea una contraseña"
               value={contrasena}
               disabled={enviando}
+              required
+              {...describirCampo('registro-contrasena', 'requisitos-registro')}
               onChange={(event) => {
                 setContrasena(event.target.value)
+                limpiarError('registro-contrasena')
+                limpiarError('confirmar-contrasena')
                 setError('')
               }}
             />
@@ -150,7 +148,9 @@ function CrearCredenciales({
               onClick={() =>
                 setMostrarContrasena(!mostrarContrasena)
               }
-              aria-label="Mostrar u ocultar contraseña"
+              aria-label="Mostrar contraseña"
+              aria-pressed={mostrarContrasena}
+              disabled={enviando}
             >
               {mostrarContrasena ? (
                 <EyeOff size={19} />
@@ -159,6 +159,7 @@ function CrearCredenciales({
               )}
             </button>
           </div>
+          <ErrorCampo campo="registro-contrasena" mensaje={errores['registro-contrasena']} />
         </div>
 
         <div className="register-form-group">
@@ -166,22 +167,22 @@ function CrearCredenciales({
             Confirmar contraseña
           </label>
 
-          <div
-            className={`register-input ${
-              error ? 'register-input-error' : ''
-            }`}
-          >
+          <div className="register-input">
             <LockKeyhole size={20} />
 
             <input
               id="confirmar-contrasena"
+              name="confirmacion"
               type={mostrarConfirmacion ? 'text' : 'password'}
               autoComplete="new-password"
               placeholder="Repite tu contraseña"
               value={confirmarContrasena}
               disabled={enviando}
+              required
+              {...describirCampo('confirmar-contrasena')}
               onChange={(event) => {
                 setConfirmarContrasena(event.target.value)
+                limpiarError('confirmar-contrasena')
                 setError('')
               }}
             />
@@ -192,7 +193,9 @@ function CrearCredenciales({
               onClick={() =>
                 setMostrarConfirmacion(!mostrarConfirmacion)
               }
-              aria-label="Mostrar u ocultar contraseña"
+              aria-label="Mostrar confirmación de contraseña"
+              aria-pressed={mostrarConfirmacion}
+              disabled={enviando}
             >
               {mostrarConfirmacion ? (
                 <EyeOff size={19} />
@@ -201,34 +204,23 @@ function CrearCredenciales({
               )}
             </button>
           </div>
+          <ErrorCampo campo="confirmar-contrasena" mensaje={errores['confirmar-contrasena']} />
         </div>
 
-        <div className="credentials-requirements">
+        <div className="credentials-requirements" id="requisitos-registro">
           <p>Tu contraseña debe contener:</p>
 
-          <div className={tieneLongitud ? 'requirement-ok' : ''}>
-            <Check size={14} />
-            Mínimo 8 caracteres
-          </div>
-
-          <div className={tieneMayuscula ? 'requirement-ok' : ''}>
-            <Check size={14} />
-            Una letra mayúscula
-          </div>
-
-          <div className={tieneMinuscula ? 'requirement-ok' : ''}>
-            <Check size={14} />
-            Una letra minúscula
-          </div>
-
-          <div className={tieneNumero ? 'requirement-ok' : ''}>
-            <Check size={14} />
-            Un número
-          </div>
+          {requisitos.map(({ texto, cumple }) => (
+            <div key={texto} className={cumple ? 'requirement-ok' : ''}>
+              {cumple ? <Check size={14} aria-hidden /> : <Circle size={14} aria-hidden />}
+              <span className="solo-lectores">{cumple ? 'Cumplido: ' : 'Pendiente: '}</span>
+              {texto}
+            </div>
+          ))}
         </div>
 
         {error && (
-          <p className="register-error" role="alert">
+          <p className="aviso-error" role="alert">
             {error}
           </p>
         )}

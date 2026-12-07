@@ -9,8 +9,11 @@ import { validarDniRegistro } from '../../../services/registroService'
 import type {
   ValidarDniResponse,
 } from '../../../types/registro'
+import ErrorCampo from '../../../ui/ErrorCampo'
+import { useErroresCampos } from '../../../ui/useErroresCampos'
 
 interface ValidarDniProps {
+  dniInicial: string
   onDniValidado: (
     dni: string,
     resultado: ValidarDniResponse
@@ -18,22 +21,25 @@ interface ValidarDniProps {
 }
 
 function ValidarDni({
+  dniInicial,
   onDniValidado,
 }: ValidarDniProps) {
-  const [dni, setDni] = useState('')
+  const [dni, setDni] = useState(dniInicial)
   const [cargando, setCargando] = useState(false)
   const [error, setError] = useState('')
+  const { errores, mostrarErrores, limpiarError, describirCampo } =
+    useErroresCampos<'registro-dni'>()
 
   const validarDni = async (
     event: React.FormEvent<HTMLFormElement>
   ) => {
     event.preventDefault()
+    if (cargando) return
     setError('')
 
-    if (dni.length !== 8) {
-      setError('Ingresa un DNI válido de 8 dígitos.')
-      return
-    }
+    if (mostrarErrores({
+      'registro-dni': /^\d{8}$/.test(dni) ? undefined : 'Ingresa los 8 dígitos de tu DNI.',
+    })) return
 
     try {
       setCargando(true)
@@ -43,9 +49,7 @@ function ValidarDni({
       })
 
       onDniValidado(dni, resultado)
-    } catch (error) {
-      console.error(error)
-
+    } catch {
       setError(
         'No pudimos validar tu DNI en este momento. Inténtalo nuevamente.'
       )
@@ -68,7 +72,7 @@ function ValidarDni({
       </div>
 
       <div className="register-heading">
-        <h1>Crea tu cuenta</h1>
+        <h1 id="titulo-paso-registro" tabIndex={-1}>Crea tu cuenta</h1>
 
         <p>
           Primero necesitamos verificar si ya tienes
@@ -79,21 +83,19 @@ function ValidarDni({
       <form
         className="register-form"
         onSubmit={validarDni}
+        noValidate
       >
         <div className="register-form-group">
           <label htmlFor="registro-dni">
             DNI
           </label>
 
-          <div
-            className={`register-input ${
-              error ? 'register-input-error' : ''
-            }`}
-          >
+          <div className="register-input">
             <UserRound size={20} />
 
             <input
               id="registro-dni"
+              name="dni"
               type="text"
               inputMode="numeric"
               autoComplete="off"
@@ -101,24 +103,23 @@ function ValidarDni({
               placeholder="Ingresa tu DNI"
               value={dni}
               disabled={cargando}
+              required
+              {...describirCampo('registro-dni')}
               onChange={(event) => {
                 setDni(
                   event.target.value.replace(/\D/g, '')
                 )
 
-                if (error) {
-                  setError('')
-                }
+                limpiarError('registro-dni')
+                setError('')
               }}
             />
           </div>
 
-          {error && (
-            <p className="register-error">
-              {error}
-            </p>
-          )}
+          <ErrorCampo campo="registro-dni" mensaje={errores['registro-dni']} />
         </div>
+
+        {error && <p className="aviso-error" role="alert">{error}</p>}
 
         <button
           type="submit"
