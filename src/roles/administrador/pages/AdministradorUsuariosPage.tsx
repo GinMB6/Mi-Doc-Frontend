@@ -1,249 +1,317 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
 import {
-  CheckCircle2,
-  Eye,
-  Filter,
-  Search,
-  ShieldCheck,
-  UserCog,
-  UserRound,
-  X,
-  XCircle,
+  CheckCircle2, Eye, Search, UserCog,
+  UserRound, X, XCircle, Mail, Plus,
+  CalendarDays, ShieldCheck,
 } from 'lucide-react'
+
 import AdministradorLayout from '../components/AdministradorLayout'
+import { obtenerSesion } from '../../../services/api'
+import type { Rol } from '../../../services/api'
+import { fechaActualLima } from '../../../services/clienteService'
+
+import {
+  administradorService as servicio,
+  NOMBRES_ROLES,
+  DIAS_SEMANA,
+} from '../../../services/administradorService'
+
+import type {
+  UsuarioAdministrador,
+  DoctorAdministrador,
+  HorarioAdministrador,
+  EspecialidadAdministrador,
+  SedeAdministrador,
+  DatosPersonal,
+  DatosHorario,
+} from '../../../services/administradorService'
+
 import '../styles/AdministradorPages.css'
 
-type RolUsuario =
-  | 'ADMINISTRADOR'
-  | 'DOCTOR'
-  | 'RECEPCION'
-  | 'PROMOTOR_BCP'
-  | 'CLIENTE'
-
-interface Usuario {
-  id: number
-  dni: string
-  nombres: string
-  apellidos: string
-  telefono: string
-  correo: string
-  rol: RolUsuario
-  activo: boolean
-  fechaRegistro: string
+const PERSONAL_INICIAL: DatosPersonal = {
+  dni: '',
+  nombres: '',
+  apellidos: '',
+  correo: '',
+  telefono: '',
+  rol: 'RECEPCION',
 }
 
-const usuariosDemo: Usuario[] = [
-  {
-    id: 1,
-    dni: '74859621',
-    nombres: 'María Fernanda',
-    apellidos: 'López García',
-    telefono: '987654321',
-    correo: 'maria.lopez@correo.com',
-    rol: 'CLIENTE',
+function horarioInicial(): DatosHorario {
+  return {
+    idDoctor: 0,
+    diaSemana: 1,
+    horaInicio: '08:00',
+    horaFin: '12:00',
+    vigenciaDesde: fechaActualLima(),
+    vigenciaHasta: fechaActualLima(),
     activo: true,
-    fechaRegistro: '15/09/2026',
-  },
-  {
-    id: 2,
-    dni: '70541236',
-    nombres: 'Diego',
-    apellidos: 'Salazar Mendoza',
-    telefono: '965874123',
-    correo: 'diego.salazar@correo.com',
-    rol: 'CLIENTE',
-    activo: true,
-    fechaRegistro: '18/09/2026',
-  },
-  {
-    id: 3,
-    dni: '71652348',
-    nombres: 'Lucía',
-    apellidos: 'Torres García',
-    telefono: '954123687',
-    correo: 'lucia.torres@correo.com',
-    rol: 'CLIENTE',
-    activo: true,
-    fechaRegistro: '21/09/2026',
-  },
-  {
-    id: 4,
-    dni: '48271635',
-    nombres: 'Carlos',
-    apellidos: 'Ramírez Soto',
-    telefono: '987412563',
-    correo: 'carlos.ramirez@midoc.com',
-    rol: 'DOCTOR',
-    activo: true,
-    fechaRegistro: '03/08/2026',
-  },
-  {
-    id: 5,
-    dni: '45127896',
-    nombres: 'Ana',
-    apellidos: 'Torres Mendoza',
-    telefono: '965321478',
-    correo: 'ana.torres@midoc.com',
-    rol: 'DOCTOR',
-    activo: true,
-    fechaRegistro: '05/08/2026',
-  },
-  {
-    id: 6,
-    dni: '43521678',
-    nombres: 'Andrea',
-    apellidos: 'Castro Vega',
-    telefono: '978456123',
-    correo: 'andrea.castro@midoc.com',
-    rol: 'RECEPCION',
-    activo: true,
-    fechaRegistro: '01/08/2026',
-  },
-  {
-    id: 7,
-    dni: '46987521',
-    nombres: 'Luis',
-    apellidos: 'Mendoza Ruiz',
-    telefono: '941236587',
-    correo: 'luis.mendoza@bcp.com',
-    rol: 'PROMOTOR_BCP',
-    activo: true,
-    fechaRegistro: '12/08/2026',
-  },
-  {
-    id: 8,
-    dni: '42156387',
-    nombres: 'Valeria',
-    apellidos: 'Rojas Silva',
-    telefono: '987123654',
-    correo: 'valeria.rojas@midoc.com',
-    rol: 'ADMINISTRADOR',
-    activo: true,
-    fechaRegistro: '01/07/2026',
-  },
-  {
-    id: 9,
-    dni: '45871236',
-    nombres: 'Jorge',
-    apellidos: 'Paredes Luna',
-    telefono: '954781236',
-    correo: 'jorge.paredes@midoc.com',
-    rol: 'RECEPCION',
-    activo: false,
-    fechaRegistro: '16/07/2026',
-  },
-]
-
-const etiquetasRol: Record<RolUsuario, string> = {
-  ADMINISTRADOR: 'Administrador',
-  DOCTOR: 'Doctor',
-  RECEPCION: 'Recepción',
-  PROMOTOR_BCP: 'Promotor BCP',
-  CLIENTE: 'Cliente',
+  }
 }
+
+type Modal = 'CREAR' | 'EDITAR' | 'DETALLE' | 'INVITAR' | 'HORARIO' | null
 
 function AdministradorUsuariosPage() {
-  const [usuarios, setUsuarios] = useState<Usuario[]>(usuariosDemo)
+  const [usuarios, setUsuarios] = useState<UsuarioAdministrador[]>([])
+  const [doctores, setDoctores] = useState<DoctorAdministrador[]>([])
+  const [horarios, setHorarios] = useState<HorarioAdministrador[]>([])
+  const [especialidades, setEspecialidades] = useState<EspecialidadAdministrador[]>([])
+  const [sedes, setSedes] = useState<SedeAdministrador[]>([])
 
+  const [seccion, setSeccion] = useState<'USUARIOS' | 'HORARIOS'>('USUARIOS')
   const [busqueda, setBusqueda] = useState('')
-  const [filtroRol, setFiltroRol] = useState<'TODOS' | RolUsuario>('TODOS')
-  const [filtroEstado, setFiltroEstado] = useState<
-    'TODOS' | 'ACTIVOS' | 'INACTIVOS'
-  >('TODOS')
+  const [filtroRol, setFiltroRol] = useState('TODOS')
+  const [filtroEstado, setFiltroEstado] = useState('TODOS')
+  const [filtroDoctor, setFiltroDoctor] = useState(0)
 
-  const [usuarioSeleccionado, setUsuarioSeleccionado] =
-    useState<Usuario | null>(null)
+  const [modal, setModal] = useState<Modal>(null)
+  const [seleccionado, setSeleccionado] = useState<UsuarioAdministrador | null>(null)
+  const [personal, setPersonal] = useState<DatosPersonal>(PERSONAL_INICIAL)
+  const [horario, setHorario] = useState<DatosHorario>(horarioInicial)
+  const [idHorario, setIdHorario] = useState<number | null>(null)
+  const [correoInvitacion, setCorreoInvitacion] = useState('')
 
-  const [modoEdicion, setModoEdicion] = useState(false)
-  const [rolTemporal, setRolTemporal] = useState<RolUsuario>('CLIENTE')
-  const [activoTemporal, setActivoTemporal] = useState(true)
+  const [cargando, setCargando] = useState(true)
+  const [procesando, setProcesando] = useState(false)
+  const [error, setError] = useState('')
+  const [errorModal, setErrorModal] = useState('')
+  const [mensaje, setMensaje] = useState('')
+  const [revision, setRevision] = useState(0)
 
-  const usuariosFiltrados = useMemo(() => {
-    const termino = busqueda.trim().toLowerCase()
+  const idActual = obtenerSesion()?.usuario.idUsuario
 
-    return usuarios.filter((usuario) => {
-      const coincideBusqueda =
-        !termino ||
-        usuario.dni.includes(termino) ||
-        usuario.nombres.toLowerCase().includes(termino) ||
-        usuario.apellidos.toLowerCase().includes(termino) ||
-        usuario.correo.toLowerCase().includes(termino)
+  useEffect(() => {
+    let vigente = true
 
-      const coincideRol =
-        filtroRol === 'TODOS' || usuario.rol === filtroRol
+    setCargando(true)
+    setError('')
 
-      const coincideEstado =
-        filtroEstado === 'TODOS' ||
-        (filtroEstado === 'ACTIVOS' && usuario.activo) ||
-        (filtroEstado === 'INACTIVOS' && !usuario.activo)
+    Promise.all([
+      servicio.listarUsuarios(),
+      servicio.listarDoctores(),
+      servicio.listarHorarios(),
+      servicio.listarEspecialidades(),
+      servicio.listarSedes(),
+    ])
+      .then(([u, d, h, e, s]) => {
+        if (!vigente) return
+        setUsuarios(u)
+        setDoctores(d)
+        setHorarios(h)
+        setEspecialidades(e)
+        setSedes(s)
+      })
+      .catch(e => {
+        if (vigente) {
+          setError(e instanceof Error
+            ? e.message
+            : 'No se pudo cargar la información.')
+        }
+      })
+      .finally(() => {
+        if (vigente) setCargando(false)
+      })
 
-      return coincideBusqueda && coincideRol && coincideEstado
+    return () => { vigente = false }
+  }, [revision])
+
+  function abrirModal(tipo: Modal) {
+    setErrorModal('')
+    setMensaje('')
+    setModal(tipo)
+  }
+
+  function cerrarModal() {
+    if (procesando) return
+    setModal(null)
+    setSeleccionado(null)
+    setErrorModal('')
+  }
+
+  function abrirDetalle(usuario: UsuarioAdministrador) {
+    setSeleccionado(usuario)
+    abrirModal('DETALLE')
+  }
+
+  function abrirCreacion() {
+    setSeleccionado(null)
+    setPersonal({ ...PERSONAL_INICIAL })
+    abrirModal('CREAR')
+  }
+
+  function abrirEdicion(usuario: UsuarioAdministrador) {
+    if (usuario.rol.nombre === 'CLIENTE') return
+
+    setSeleccionado(usuario)
+    setPersonal({
+      dni: usuario.dni,
+      nombres: usuario.nombres,
+      apellidos: usuario.apellidos,
+      correo: usuario.correo,
+      telefono: usuario.telefono || '',
+      rol: usuario.rol.nombre,
     })
-  }, [usuarios, busqueda, filtroRol, filtroEstado])
 
-  const abrirDetalle = (usuario: Usuario) => {
-    setUsuarioSeleccionado(usuario)
-    setRolTemporal(usuario.rol)
-    setActivoTemporal(usuario.activo)
-    setModoEdicion(false)
+    abrirModal('EDITAR')
   }
 
-  const cerrarDetalle = () => {
-    setUsuarioSeleccionado(null)
-    setModoEdicion(false)
+  function abrirInvitacion(usuario: UsuarioAdministrador) {
+    setSeleccionado(usuario)
+    setCorreoInvitacion(usuario.correo)
+    abrirModal('INVITAR')
   }
 
-  const cancelarEdicion = () => {
-    if (!usuarioSeleccionado) return
+  function abrirHorario(item?: HorarioAdministrador) {
+    setIdHorario(item?.id_horario ?? null)
 
-    setRolTemporal(usuarioSeleccionado.rol)
-    setActivoTemporal(usuarioSeleccionado.activo)
-    setModoEdicion(false)
+    setHorario(item ? {
+      idDoctor: item.id_doctor,
+      diaSemana: item.dia_semana,
+      horaInicio: item.hora_inicio.slice(0, 5),
+      horaFin: item.hora_fin.slice(0, 5),
+      vigenciaDesde: item.vigencia_desde,
+      vigenciaHasta: item.vigencia_hasta,
+      activo: item.activo,
+    } : {
+      ...horarioInicial(),
+      idDoctor: filtroDoctor,
+    })
+
+    abrirModal('HORARIO')
   }
 
-  const guardarCambios = () => {
-    if (!usuarioSeleccionado) return
+  async function ejecutar(
+    operacion: () => Promise<unknown>,
+    confirmacion: string
+  ) {
+    if (procesando) return
 
-    /*
-      TODO BACKEND:
-      El backend deberá:
-      1. Verificar que el usuario autenticado sea ADMINISTRADOR.
-      2. Verificar que el usuario objetivo exista.
-      3. Validar el rol solicitado.
-      4. Actualizar id_rol y/o activo.
-      5. Registrar la operación en el historial/auditoría.
-      6. Devolver el usuario actualizado.
-    */
+    setProcesando(true)
+    setErrorModal('')
+    setMensaje('')
 
-    const usuarioActualizado: Usuario = {
-      ...usuarioSeleccionado,
-      rol: rolTemporal,
-      activo: activoTemporal,
+    try {
+      await operacion()
+      setModal(null)
+      setSeleccionado(null)
+      setMensaje(confirmacion)
+      setRevision(actual => actual + 1)
+    } catch (e) {
+      setErrorModal(e instanceof Error
+        ? e.message
+        : 'No se pudo completar la operación.')
+    } finally {
+      setProcesando(false)
+    }
+  }
+
+  function guardarPersonal(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+
+    if (modal === 'CREAR') {
+      void ejecutar(
+        () => servicio.crearPersonal(personal),
+        'Trabajador registrado correctamente.'
+      )
     }
 
-    setUsuarios((actuales) =>
-      actuales.map((usuario) =>
-        usuario.id === usuarioActualizado.id
-          ? usuarioActualizado
-          : usuario,
-      ),
-    )
+    if (modal === 'EDITAR' && seleccionado) {
+      const datos = {
+        nombres: personal.nombres,
+        apellidos: personal.apellidos,
+        telefono: personal.telefono,
+        correo: personal.correo,
+      }
 
-    setUsuarioSeleccionado(usuarioActualizado)
-    setModoEdicion(false)
+      const id = seleccionado.id_usuario
+
+      void ejecutar(
+        () => servicio.actualizarPersonal(id, datos),
+        'Datos actualizados correctamente.'
+      )
+    }
   }
+
+  function guardarHorario(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+
+    void ejecutar(
+      () => idHorario
+        ? servicio.actualizarHorario(idHorario, horario)
+        : servicio.crearHorario(horario),
+      'Horario médico guardado correctamente.'
+    )
+  }
+
+  function enviarInvitacion(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (!seleccionado) return
+
+    const id = seleccionado.id_usuario
+
+    void ejecutar(
+      () => servicio.invitarPersonal(id, correoInvitacion),
+      'Invitación de activación enviada.'
+    )
+  }
+
+  function cambiarEstado(usuario: UsuarioAdministrador) {
+    const nuevoEstado = !usuario.activo
+
+    if (!window.confirm(
+      `¿Deseas ${nuevoEstado ? 'habilitar' : 'deshabilitar'} esta cuenta?`
+    )) return
+
+    void ejecutar(
+      () => servicio.cambiarEstado(usuario.id_usuario, nuevoEstado),
+      nuevoEstado ? 'Trabajador habilitado.' : 'Trabajador deshabilitado.'
+    )
+  }
+
+  function nombreDoctor(id: number) {
+    const doctor = doctores.find(d => d.id_doctor === id)
+
+    return doctor
+      ? `${doctor.usuario.nombres} ${doctor.usuario.apellidos}`
+      : `Doctor #${id}`
+  }
+
+  const usuariosFiltrados = usuarios.filter(u => {
+    const termino = busqueda.trim().toLowerCase()
+
+    const coincide = `${u.dni} ${u.nombres} ${u.apellidos} ${u.correo}`
+      .toLowerCase().includes(termino)
+
+    return coincide &&
+      (filtroRol === 'TODOS' || u.rol.nombre === filtroRol) &&
+      (
+        filtroEstado === 'TODOS' ||
+        (filtroEstado === 'ACTIVOS' && u.activo) ||
+        (filtroEstado === 'INACTIVOS' && !u.activo)
+      )
+  })
+
+  const horariosFiltrados = horarios.filter(
+    h => !filtroDoctor || h.id_doctor === filtroDoctor
+  )
+
+  const indicadores = [
+    { titulo: 'Total usuarios', valor: usuarios.length, icono: UserRound },
+    { titulo: 'Usuarios activos', valor: usuarios.filter(u => u.activo).length, icono: CheckCircle2 },
+    { titulo: 'Usuarios inactivos', valor: usuarios.filter(u => !u.activo).length, icono: XCircle },
+    { titulo: 'Cuentas vinculadas', valor: usuarios.filter(u => u.cuenta_vinculada).length, icono: ShieldCheck },
+  ]
 
   return (
     <AdministradorLayout>
       <div className="admin-page">
+
         <header className="admin-heading">
           <div>
             <span>Gestión administrativa</span>
             <h1>Usuarios y roles</h1>
-            <p>
-              Consulta las cuentas registradas en MiDoc y administra el rol
-              y estado de acceso de cada usuario.
-            </p>
+            <p>Administra trabajadores, cuentas y horarios médicos.</p>
           </div>
 
           <div className="admin-heading-icon">
@@ -252,409 +320,622 @@ function AdministradorUsuariosPage() {
         </header>
 
         <section className="admin-summary-grid">
-          <article>
-            <div className="admin-summary-icon">
-              <UserRound size={20} />
-            </div>
+          {indicadores.map(item => {
+            const Icono = item.icono
 
-            <div>
-              <span>Total usuarios</span>
-              <strong>{usuarios.length}</strong>
-              <small>Registros de demostración</small>
-            </div>
-          </article>
-
-          <article>
-            <div className="admin-summary-icon">
-              <CheckCircle2 size={20} />
-            </div>
-
-            <div>
-              <span>Usuarios activos</span>
-              <strong>
-                {usuarios.filter((usuario) => usuario.activo).length}
-              </strong>
-              <small>Con acceso habilitado</small>
-            </div>
-          </article>
-
-          <article>
-            <div className="admin-summary-icon">
-              <XCircle size={20} />
-            </div>
-
-            <div>
-              <span>Usuarios inactivos</span>
-              <strong>
-                {usuarios.filter((usuario) => !usuario.activo).length}
-              </strong>
-              <small>Acceso deshabilitado</small>
-            </div>
-          </article>
-
-          <article>
-            <div className="admin-summary-icon">
-              <ShieldCheck size={20} />
-            </div>
-
-            <div>
-              <span>Roles del sistema</span>
-              <strong>5</strong>
-              <small>Roles definidos en MiDoc</small>
-            </div>
-          </article>
+            return (
+              <article key={item.titulo}>
+                <div className="admin-summary-icon">
+                  <Icono size={20} />
+                </div>
+                <div>
+                  <span>{item.titulo}</span>
+                  <strong>{cargando || error ? '—' : item.valor}</strong>
+                </div>
+              </article>
+            )
+          })}
         </section>
 
-        <section className="admin-section-card">
-          <div className="admin-section-heading">
-            <div>
-              <span>Directorio</span>
-              <h2>Usuarios registrados</h2>
-            </div>
-          </div>
-
-          <div className="admin-users-toolbar">
-            <div className="admin-search">
-              <Search size={15} />
-
-              <input
-                type="text"
-                value={busqueda}
-                onChange={(event) => setBusqueda(event.target.value)}
-                placeholder="Buscar por DNI, nombre o correo..."
-              />
-            </div>
-
-            <div className="admin-filters">
-              <div className="admin-filter-select">
-                <Filter size={13} />
-
-                <select
-                  value={filtroRol}
-                  onChange={(event) =>
-                    setFiltroRol(
-                      event.target.value as 'TODOS' | RolUsuario,
-                    )
-                  }
-                >
-                  <option value="TODOS">Todos los roles</option>
-                  <option value="ADMINISTRADOR">Administrador</option>
-                  <option value="DOCTOR">Doctor</option>
-                  <option value="RECEPCION">Recepción</option>
-                  <option value="PROMOTOR_BCP">Promotor BCP</option>
-                  <option value="CLIENTE">Cliente</option>
-                </select>
-              </div>
-
-              <select
-                className="admin-simple-select"
-                value={filtroEstado}
-                onChange={(event) =>
-                  setFiltroEstado(
-                    event.target.value as
-                      | 'TODOS'
-                      | 'ACTIVOS'
-                      | 'INACTIVOS',
-                  )
-                }
-              >
-                <option value="TODOS">Todos los estados</option>
-                <option value="ACTIVOS">Activos</option>
-                <option value="INACTIVOS">Inactivos</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="admin-table-wrapper">
-            <table className="admin-table">
-              <thead>
-                <tr>
-                  <th>DNI</th>
-                  <th>Usuario</th>
-                  <th>Correo</th>
-                  <th>Rol</th>
-                  <th>Estado</th>
-                  <th>Registro</th>
-                  <th>Acciones</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {usuariosFiltrados.map((usuario) => (
-                  <tr key={usuario.id}>
-                    <td>
-                      <strong>{usuario.dni}</strong>
-                    </td>
-
-                    <td>
-                      <div className="admin-user-cell">
-                        <div className="admin-user-avatar">
-                          {usuario.nombres.charAt(0)}
-                          {usuario.apellidos.charAt(0)}
-                        </div>
-
-                        <div>
-                          <strong>
-                            {usuario.nombres} {usuario.apellidos}
-                          </strong>
-
-                          <span>{usuario.telefono}</span>
-                        </div>
-                      </div>
-                    </td>
-
-                    <td>{usuario.correo}</td>
-
-                    <td>
-                      <span
-                        className={`admin-role-badge ${usuario.rol.toLowerCase()}`}
-                      >
-                        {etiquetasRol[usuario.rol]}
-                      </span>
-                    </td>
-
-                    <td>
-                      <span
-                        className={`admin-state-badge ${
-                          usuario.activo ? 'active' : 'inactive'
-                        }`}
-                      >
-                        {usuario.activo ? 'Activo' : 'Inactivo'}
-                      </span>
-                    </td>
-
-                    <td>{usuario.fechaRegistro}</td>
-
-                    <td>
-                      <button
-                        className="admin-icon-button"
-                        onClick={() => abrirDetalle(usuario)}
-                        title="Ver usuario"
-                      >
-                        <Eye size={14} />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          {usuariosFiltrados.length === 0 && (
-            <div className="admin-empty">
-              <UserRound size={27} />
-              <strong>No se encontraron usuarios</strong>
-              <span>
-                Prueba con otros criterios de búsqueda o filtros.
-              </span>
-            </div>
-          )}
-
-          <div className="admin-results-count">
-            Mostrando {usuariosFiltrados.length} de {usuarios.length} usuarios
-          </div>
-        </section>
-
-        <div className="admin-demo-note">
-          Datos y cambios temporales para la demostración visual. Cuando se
-          conecte Flask con Supabase, la búsqueda, actualización de roles,
-          activación e inactivación de usuarios y el registro de auditoría
-          serán procesados por el backend.
-        </div>
-      </div>
-
-      {usuarioSeleccionado && (
-        <div
-          className="admin-modal-backdrop"
-          onMouseDown={cerrarDetalle}
-        >
-          <div
-            className="admin-modal"
-            onMouseDown={(event) => event.stopPropagation()}
+        <div className="admin-modal-actions" style={{ justifyContent: 'flex-start' }}>
+          <button
+            className={seccion === 'USUARIOS' ? 'admin-primary-button' : 'admin-secondary-button'}
+            onClick={() => setSeccion('USUARIOS')}
           >
-            <div className="admin-modal-heading">
+            <UserRound size={16} />
+            Usuarios
+          </button>
+
+          <button
+            className={seccion === 'HORARIOS' ? 'admin-primary-button' : 'admin-secondary-button'}
+            onClick={() => setSeccion('HORARIOS')}
+          >
+            <CalendarDays size={16} />
+            Horarios médicos
+          </button>
+        </div>
+
+        {mensaje && <p role="status">{mensaje}</p>}
+        {cargando && <p role="status">Cargando información...</p>}
+
+        {error && (
+          <section className="admin-section-card" role="alert">
+            <p>{error}</p>
+            <button
+              className="admin-secondary-button"
+              onClick={() => setRevision(actual => actual + 1)}
+            >
+              Intentar nuevamente
+            </button>
+          </section>
+        )}
+
+        {!cargando && !error && seccion === 'USUARIOS' && (
+          <section className="admin-section-card">
+
+            <div className="admin-section-heading">
               <div>
-                <span>Detalle del usuario</span>
-                <h2>
-                  {usuarioSeleccionado.nombres}{' '}
-                  {usuarioSeleccionado.apellidos}
-                </h2>
-                <p>DNI {usuarioSeleccionado.dni}</p>
+                <span>Directorio</span>
+                <h2>Usuarios registrados</h2>
               </div>
 
-              <button onClick={cerrarDetalle}>
-                <X size={17} />
+              <button className="admin-primary-button" onClick={abrirCreacion}>
+                <Plus size={15} />
+                Nuevo trabajador
               </button>
             </div>
 
-            <div className="admin-user-detail-header">
-              <div className="admin-large-avatar">
-                {usuarioSeleccionado.nombres.charAt(0)}
-                {usuarioSeleccionado.apellidos.charAt(0)}
+            <div className="admin-users-toolbar">
+              <div className="admin-search">
+                <Search size={15} />
+                <input
+                  value={busqueda}
+                  onChange={e => setBusqueda(e.target.value)}
+                  placeholder="Buscar por DNI, nombre o correo..."
+                  aria-label="Buscar usuario"
+                />
               </div>
 
-              <div>
-                <strong>
-                  {usuarioSeleccionado.nombres}{' '}
-                  {usuarioSeleccionado.apellidos}
-                </strong>
+              <div className="admin-filters">
+                <select
+                  className="admin-simple-select"
+                  value={filtroRol}
+                  onChange={e => setFiltroRol(e.target.value)}
+                  aria-label="Filtrar por rol"
+                >
+                  <option value="TODOS">Todos los roles</option>
+                  {Object.entries(NOMBRES_ROLES).map(([rol, nombre]) => (
+                    <option key={rol} value={rol}>{nombre}</option>
+                  ))}
+                </select>
 
-                <span>{usuarioSeleccionado.correo}</span>
-
-                <div className="admin-detail-badges">
-                  <span
-                    className={`admin-role-badge ${usuarioSeleccionado.rol.toLowerCase()}`}
-                  >
-                    {etiquetasRol[usuarioSeleccionado.rol]}
-                  </span>
-
-                  <span
-                    className={`admin-state-badge ${
-                      usuarioSeleccionado.activo ? 'active' : 'inactive'
-                    }`}
-                  >
-                    {usuarioSeleccionado.activo ? 'Activo' : 'Inactivo'}
-                  </span>
-                </div>
+                <select
+                  className="admin-simple-select"
+                  value={filtroEstado}
+                  onChange={e => setFiltroEstado(e.target.value)}
+                  aria-label="Filtrar por estado"
+                >
+                  <option value="TODOS">Todos los estados</option>
+                  <option value="ACTIVOS">Activos</option>
+                  <option value="INACTIVOS">Inactivos</option>
+                </select>
               </div>
             </div>
 
-            <div className="admin-detail-grid">
-              <article>
-                <span>DNI</span>
-                <strong>{usuarioSeleccionado.dni}</strong>
-              </article>
+            <div className="admin-table-wrapper">
+              <table className="admin-table">
+                <thead>
+                  <tr>
+                    <th>DNI</th>
+                    <th>Usuario</th>
+                    <th>Correo</th>
+                    <th>Rol</th>
+                    <th>Estado</th>
+                    <th>Cuenta Auth</th>
+                    <th>Acciones</th>
+                  </tr>
+                </thead>
 
-              <article>
-                <span>Teléfono</span>
-                <strong>{usuarioSeleccionado.telefono}</strong>
-              </article>
+                <tbody>
+                  {usuariosFiltrados.map(u => (
+                    <tr key={u.id_usuario}>
+                      <td>{u.dni}</td>
 
-              <article>
-                <span>Correo electrónico</span>
-                <strong>{usuarioSeleccionado.correo}</strong>
-              </article>
+                      <td>
+                        <div className="admin-user-cell">
+                          <div className="admin-user-avatar">
+                            {u.nombres[0]}{u.apellidos[0]}
+                          </div>
+                          <div>
+                            <strong>{u.nombres} {u.apellidos}</strong>
+                            <span>{u.telefono || 'Sin teléfono'}</span>
+                          </div>
+                        </div>
+                      </td>
 
-              <article>
-                <span>Fecha de registro</span>
-                <strong>{usuarioSeleccionado.fechaRegistro}</strong>
-              </article>
+                      <td>{u.correo}</td>
+
+                      <td>
+                        <span className={`admin-role-badge ${u.rol.nombre.toLowerCase()}`}>
+                          {NOMBRES_ROLES[u.rol.nombre]}
+                        </span>
+                      </td>
+
+                      <td>
+                        <span className={`admin-state-badge ${u.activo ? 'active' : 'inactive'}`}>
+                          {u.activo ? 'Activo' : 'Inactivo'}
+                        </span>
+                      </td>
+
+                      <td>
+                        {u.cuenta_vinculada ? 'Vinculada' : 'Sin vincular'}
+                      </td>
+
+                      <td>
+                        <button
+                          className="admin-icon-button"
+                          aria-label={`Ver usuario ${u.dni}`}
+                          onClick={() => abrirDetalle(u)}
+                        >
+                          <Eye size={15} />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
 
-            {modoEdicion ? (
-              <div className="admin-edit-panel">
-                <div className="admin-section-heading">
-                  <div>
-                    <span>Administración</span>
-                    <h2>Modificar acceso</h2>
-                  </div>
-                </div>
-
-                <div className="admin-edit-grid">
-                  <label>
-                    Rol del usuario
-
-                    <select
-                      value={rolTemporal}
-                      onChange={(event) =>
-                        setRolTemporal(event.target.value as RolUsuario)
-                      }
-                    >
-                      <option value="ADMINISTRADOR">Administrador</option>
-                      <option value="DOCTOR">Doctor</option>
-                      <option value="RECEPCION">Recepción</option>
-                      <option value="PROMOTOR_BCP">Promotor BCP</option>
-                      <option value="CLIENTE">Cliente</option>
-                    </select>
-                  </label>
-
-                  <label>
-                    Estado de la cuenta
-
-                    <select
-                      value={activoTemporal ? 'ACTIVO' : 'INACTIVO'}
-                      onChange={(event) =>
-                        setActivoTemporal(event.target.value === 'ACTIVO')
-                      }
-                    >
-                      <option value="ACTIVO">Activo</option>
-                      <option value="INACTIVO">Inactivo</option>
-                    </select>
-                  </label>
-                </div>
-
-                <div className="admin-warning-box">
-                  <ShieldCheck size={17} />
-
-                  <div>
-                    <strong>Cambio administrativo</strong>
-                    <span>
-                      Los cambios de rol o estado deberán quedar registrados
-                      en el historial de operaciones.
-                    </span>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="admin-current-access">
-                <div>
-                  <span>Rol actual</span>
-                  <strong>
-                    {etiquetasRol[usuarioSeleccionado.rol]}
-                  </strong>
-                </div>
-
-                <div>
-                  <span>Estado de acceso</span>
-                  <strong>
-                    {usuarioSeleccionado.activo
-                      ? 'Cuenta activa'
-                      : 'Cuenta inactiva'}
-                  </strong>
-                </div>
+            {!usuariosFiltrados.length && (
+              <div className="admin-empty">
+                <UserRound size={28} />
+                <strong>No se encontraron usuarios</strong>
               </div>
             )}
 
-            <div className="admin-modal-actions">
-              {modoEdicion ? (
-                <>
-                  <button
-                    className="admin-secondary-button"
-                    onClick={cancelarEdicion}
-                  >
-                    Cancelar
-                  </button>
+            <div className="admin-results-count">
+              Mostrando {usuariosFiltrados.length} de {usuarios.length} usuarios
+            </div>
+          </section>
+        )}
 
-                  <button
-                    className="admin-primary-button"
-                    onClick={guardarCambios}
-                  >
-                    <CheckCircle2 size={14} />
-                    Guardar cambios
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button
-                    className="admin-secondary-button"
-                    onClick={cerrarDetalle}
-                  >
-                    Cerrar
-                  </button>
+        {!cargando && !error && seccion === 'HORARIOS' && (
+          <section className="admin-section-card">
+            <div className="admin-section-heading">
+              <div>
+                <span>Disponibilidad médica</span>
+                <h2>Horarios médicos</h2>
+              </div>
 
-                  <button
-                    className="admin-primary-button"
-                    onClick={() => setModoEdicion(true)}
-                  >
-                    <UserCog size={14} />
-                    Administrar usuario
-                  </button>
+              <button
+                className="admin-primary-button"
+                onClick={() => abrirHorario()}
+              >
+                <Plus size={15} />
+                Nuevo horario
+              </button>
+            </div>
+
+            <div className="admin-users-toolbar">
+              <select
+                className="admin-simple-select"
+                value={filtroDoctor}
+                onChange={e => setFiltroDoctor(Number(e.target.value))}
+                aria-label="Filtrar por doctor"
+              >
+                <option value={0}>Todos los doctores</option>
+                {doctores.map(d => (
+                  <option key={d.id_doctor} value={d.id_doctor}>
+                    {nombreDoctor(d.id_doctor)}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="admin-table-wrapper">
+              <table className="admin-table">
+                <thead>
+                  <tr>
+                    <th>Doctor</th>
+                    <th>Día</th>
+                    <th>Inicio</th>
+                    <th>Fin</th>
+                    <th>Vigencia</th>
+                    <th>Estado</th>
+                    <th>Acciones</th>
+                  </tr>
+                </thead>
+
+                <tbody>
+                  {horariosFiltrados.map(h => (
+                    <tr key={h.id_horario}>
+                      <td>{nombreDoctor(h.id_doctor)}</td>
+                      <td>{DIAS_SEMANA[h.dia_semana]}</td>
+                      <td>{h.hora_inicio.slice(0, 5)}</td>
+                      <td>{h.hora_fin.slice(0, 5)}</td>
+                      <td>{h.vigencia_desde} — {h.vigencia_hasta}</td>
+                      <td>
+                        <span className={`admin-state-badge ${h.activo ? 'active' : 'inactive'}`}>
+                          {h.activo ? 'Activo' : 'Inactivo'}
+                        </span>
+                      </td>
+                      <td>
+                        <button
+                          className="admin-secondary-button"
+                          onClick={() => abrirHorario(h)}
+                        >
+                          Editar
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {!horariosFiltrados.length && (
+              <div className="admin-empty">
+                <CalendarDays size={28} />
+                <strong>No hay horarios registrados</strong>
+              </div>
+            )}
+          </section>
+        )}
+
+        {modal && (
+          <div className="admin-modal-backdrop">
+            <section
+              className="admin-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="admin-modal-titulo"
+            >
+              <div className="admin-modal-heading">
+                <div>
+                  <span>Administración MiDoc</span>
+                  <h2 id="admin-modal-titulo">
+                    {{
+                      CREAR: 'Registrar trabajador',
+                      EDITAR: 'Editar trabajador',
+                      DETALLE: 'Detalle del usuario',
+                      INVITAR: 'Invitar trabajador',
+                      HORARIO: idHorario ? 'Editar horario' : 'Nuevo horario',
+                    }[modal]}
+                  </h2>
+                </div>
+
+                <button
+                  onClick={cerrarModal}
+                  disabled={procesando}
+                  aria-label="Cerrar"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              {errorModal && <p role="alert">{errorModal}</p>}
+
+              {modal === 'DETALLE' && seleccionado && (
+                <>
+                  <div className="admin-user-detail-header">
+                    <div className="admin-large-avatar">
+                      {seleccionado.nombres[0]}{seleccionado.apellidos[0]}
+                    </div>
+
+                    <div>
+                      <strong>
+                        {seleccionado.nombres} {seleccionado.apellidos}
+                      </strong>
+                      <span>{NOMBRES_ROLES[seleccionado.rol.nombre]}</span>
+                    </div>
+                  </div>
+
+                  <div className="admin-detail-grid">
+                    {[
+                      ['DNI', seleccionado.dni],
+                      ['Correo', seleccionado.correo],
+                      ['Teléfono', seleccionado.telefono || 'No registrado'],
+                      ['Estado', seleccionado.activo ? 'Activo' : 'Inactivo'],
+                      ['Cuenta Auth', seleccionado.cuenta_vinculada ? 'Vinculada' : 'Sin vincular'],
+                      ['Registro', new Date(seleccionado.fecha_registro).toLocaleDateString('es-PE', { timeZone: 'America/Lima' })],
+                    ].map(([campo, valor]) => (
+                      <article key={campo}>
+                        <span>{campo}</span>
+                        <strong>{valor}</strong>
+                      </article>
+                    ))}
+                  </div>
+
+                  {seleccionado.rol.nombre !== 'CLIENTE' && (
+                    <div className="admin-modal-actions">
+                      <button
+                        className="admin-secondary-button"
+                        disabled={procesando}
+                        onClick={() => abrirEdicion(seleccionado)}
+                      >
+                        Editar datos
+                      </button>
+
+                      {seleccionado.activo && !seleccionado.cuenta_vinculada && (
+                        <button
+                          className="admin-primary-button"
+                          disabled={procesando}
+                          onClick={() => abrirInvitacion(seleccionado)}
+                        >
+                          <Mail size={15} />
+                          Enviar invitación
+                        </button>
+                      )}
+
+                      {seleccionado.id_usuario !== idActual &&
+                        (!seleccionado.activo ||
+                          !['ADMINISTRADOR', 'DOCTOR'].includes(seleccionado.rol.nombre)) && (
+                          <button
+                            className="admin-secondary-button"
+                            disabled={procesando}
+                            onClick={() => cambiarEstado(seleccionado)}
+                          >
+                            {seleccionado.activo ? 'Deshabilitar' : 'Habilitar'}
+                          </button>
+                        )}
+                    </div>
+                  )}
                 </>
               )}
-            </div>
+
+              {(modal === 'CREAR' || modal === 'EDITAR') && (
+                <form onSubmit={guardarPersonal}>
+                  <fieldset className="admin-edit-panel" disabled={procesando}>
+                    <div className="admin-edit-grid">
+
+                      <label>
+                        DNI
+                        <input
+                          required
+                          disabled={modal === 'EDITAR'}
+                          inputMode="numeric"
+                          maxLength={8}
+                          pattern="[0-9]{8}"
+                          value={personal.dni}
+                          onChange={e => setPersonal(p => ({
+                            ...p, dni: e.target.value.replace(/\D/g, ''),
+                          }))}
+                        />
+                      </label>
+
+                      <label>
+                        Rol
+                        <select
+                          disabled={modal === 'EDITAR'}
+                          value={personal.rol}
+                          onChange={e => setPersonal(p => ({
+                            ...p,
+                            rol: e.target.value as Exclude<Rol, 'CLIENTE'>,
+                          }))}
+                        >
+                          {Object.entries(NOMBRES_ROLES)
+                            .filter(([rol]) => rol !== 'CLIENTE')
+                            .map(([rol, nombre]) => (
+                              <option key={rol} value={rol}>{nombre}</option>
+                            ))}
+                        </select>
+                      </label>
+
+                      {(['nombres', 'apellidos', 'correo', 'telefono'] as const).map(campo => (
+                        <label key={campo}>
+                          {campo.charAt(0).toUpperCase() + campo.slice(1)}
+                          <input
+                            required={campo !== 'telefono'}
+                            type={campo === 'correo' ? 'email' : campo === 'telefono' ? 'tel' : 'text'}
+                            disabled={campo === 'correo' && modal === 'EDITAR' && !!seleccionado?.cuenta_vinculada}
+                            value={personal[campo] || ''}
+                            onChange={e => setPersonal(p => ({
+                              ...p, [campo]: e.target.value,
+                            }))}
+                          />
+                        </label>
+                      ))}
+
+                      {modal === 'CREAR' && personal.rol === 'DOCTOR' && (
+                        <>
+                          <label>
+                            Especialidad
+                            <select
+                              required
+                              value={personal.idEspecialidad || ''}
+                              onChange={e => setPersonal(p => ({
+                                ...p, idEspecialidad: Number(e.target.value),
+                              }))}
+                            >
+                              <option value="">Seleccionar</option>
+                              {especialidades.filter(e => e.activa).map(e => (
+                                <option key={e.id_especialidad} value={e.id_especialidad}>
+                                  {e.nombre}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+
+                          <label>
+                            Sede
+                            <select
+                              required
+                              value={personal.idSede || ''}
+                              onChange={e => setPersonal(p => ({
+                                ...p, idSede: Number(e.target.value),
+                              }))}
+                            >
+                              <option value="">Seleccionar</option>
+                              {sedes.filter(s => s.activa).map(s => (
+                                <option key={s.id_sede} value={s.id_sede}>
+                                  {s.nombre}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        </>
+                      )}
+                    </div>
+                  </fieldset>
+
+                  <div className="admin-modal-actions">
+                    <button type="button" className="admin-secondary-button" onClick={cerrarModal} disabled={procesando}>
+                      Cancelar
+                    </button>
+                    <button type="submit" className="admin-primary-button" disabled={procesando}>
+                      {procesando ? 'Guardando...' : 'Guardar trabajador'}
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {modal === 'INVITAR' && seleccionado && (
+                <form onSubmit={enviarInvitacion}>
+                  <p>
+                    Se enviará un enlace de activación a
+                    {' '}{seleccionado.nombres} {seleccionado.apellidos}.
+                  </p>
+
+                  <div className="admin-edit-panel">
+                    <div className="admin-edit-grid">
+                      <label>
+                        Correo electrónico real
+                        <input
+                          required
+                          type="email"
+                          value={correoInvitacion}
+                          disabled={procesando}
+                          onChange={e => setCorreoInvitacion(e.target.value)}
+                        />
+                      </label>
+                    </div>
+                  </div>
+
+                  <div className="admin-warning-box">
+                    <ShieldCheck size={20} />
+                    <div>
+                      <strong>Activación segura</strong>
+                      <span>
+                        El trabajador establecerá su propia contraseña.
+                        No necesitas conocerla.
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="admin-modal-actions">
+                    <button type="button" className="admin-secondary-button" onClick={cerrarModal} disabled={procesando}>
+                      Cancelar
+                    </button>
+                    <button type="submit" className="admin-primary-button" disabled={procesando}>
+                      <Mail size={15} />
+                      {procesando ? 'Enviando...' : 'Enviar invitación'}
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {modal === 'HORARIO' && (
+                <form onSubmit={guardarHorario}>
+                  <fieldset className="admin-edit-panel" disabled={procesando}>
+                    <div className="admin-edit-grid">
+
+                      <label>
+                        Doctor
+                        <select
+                          required
+                          disabled={idHorario !== null}
+                          value={horario.idDoctor || ''}
+                          onChange={e => setHorario(h => ({
+                            ...h, idDoctor: Number(e.target.value),
+                          }))}
+                        >
+                          <option value="">Seleccionar doctor</option>
+                          {doctores
+                            .filter(d => d.usuario.activo || d.id_doctor === horario.idDoctor)
+                            .map(d => (
+                              <option key={d.id_doctor} value={d.id_doctor}>
+                                {nombreDoctor(d.id_doctor)} — {d.especialidad.nombre}
+                              </option>
+                            ))}
+                        </select>
+                      </label>
+
+                      <label>
+                        Día de la semana
+                        <select
+                          value={horario.diaSemana}
+                          onChange={e => setHorario(h => ({
+                            ...h, diaSemana: Number(e.target.value),
+                          }))}
+                        >
+                          {Object.entries(DIAS_SEMANA).map(([dia, nombre]) => (
+                            <option key={dia} value={dia}>{nombre}</option>
+                          ))}
+                        </select>
+                      </label>
+
+                      {([
+                        ['horaInicio', 'Hora de inicio', 'time'],
+                        ['horaFin', 'Hora de fin', 'time'],
+                        ['vigenciaDesde', 'Vigencia desde', 'date'],
+                        ['vigenciaHasta', 'Vigencia hasta', 'date'],
+                      ] as const).map(([campo, etiqueta, tipo]) => (
+                        <label key={campo}>
+                          {etiqueta}
+                          <input
+                            required
+                            type={tipo}
+                            value={horario[campo]}
+                            onChange={e => setHorario(h => ({
+                              ...h, [campo]: e.target.value,
+                            }))}
+                          />
+                        </label>
+                      ))}
+
+                      <label>
+                        Estado del horario
+                        <select
+                          value={String(horario.activo)}
+                          onChange={e => setHorario(h => ({
+                            ...h, activo: e.target.value === 'true',
+                          }))}
+                        >
+                          <option value="true">Activo</option>
+                          <option value="false">Inactivo</option>
+                        </select>
+                      </label>
+
+                    </div>
+                  </fieldset>
+
+                  <div className="admin-warning-box">
+                    <CalendarDays size={20} />
+                    <div>
+                      <strong>Disponibilidad médica</strong>
+                      <span>
+                        Los cambios de horario no cancelan automáticamente
+                        las citas existentes.
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="admin-modal-actions">
+                    <button type="button" className="admin-secondary-button" onClick={cerrarModal} disabled={procesando}>
+                      Cancelar
+                    </button>
+                    <button type="submit" className="admin-primary-button" disabled={procesando}>
+                      {procesando ? 'Guardando...' : 'Guardar horario'}
+                    </button>
+                  </div>
+                </form>
+              )}
+
+            </section>
           </div>
-        </div>
-      )}
+        )}
+
+      </div>
     </AdministradorLayout>
   )
 }

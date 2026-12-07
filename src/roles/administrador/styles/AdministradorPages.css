@@ -1056,3 +1056,56 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Formularios de mantenimiento administrativo */
+
+.admin-edit-grid input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px;
+  border: 1px solid #e2d9e7;
+  border-radius: 8px;
+  background: #fff;
+  color: #4c3e54;
+  font-family: inherit;
+  font-size: 12px;
+}
+
+.admin-edit-grid input:focus,
+.admin-edit-grid select:focus {
+  outline: 2px solid #7438b6;
+  outline-offset: 2px;
+}
+
+.admin-edit-grid input:disabled,
+.admin-edit-grid select:disabled {
+  background: #f5f1f7;
+  color: #93869a;
+  cursor: not-allowed;
+}
+
+.admin-primary-button:disabled,
+.admin-secondary-button:disabled,
+.admin-icon-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.admin-modal [role="alert"],
+.admin-page [role="alert"] {
+  padding: 12px;
+  border-radius: 8px;
+  background: #f8e9eb;
+  color: #a54d59;
+}
+
+.admin-page > [role="status"] {
+  padding: 12px;
+  border-radius: 8px;
+  background: #e9f7ee;
+  color: #287849;
+}
+
+.admin-edit-panel {
+  min-width: 0;
+}
