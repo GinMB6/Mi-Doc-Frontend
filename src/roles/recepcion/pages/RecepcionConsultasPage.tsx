@@ -1,233 +1,277 @@
-import { useMemo, useState } from 'react'
-import {
-  CheckCircle2,
-  Clock3,
-  CreditCard,
-  Eye,
-  Search,
-  X,
-} from 'lucide-react'
+import { useState } from 'react'
+import { CheckCircle2, Clock3, CreditCard, Eye, Search, X, Plus, CalendarDays } from 'lucide-react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 
 import RecepcionLayout from '../components/RecepcionLayout'
+import { recepcionService } from '../../../services/recepcionService'
+import type { ResultadoClienteRecepcion } from '../../../services/recepcionService'
+import type { Consulta } from '../../../services/promotorService'
+import { formatearFecha, fechaActualLima } from '../../../services/clienteService'
+
 import '../styles/RecepcionPages.css'
 
-type EstadoPago = 'PAGADA' | 'PENDIENTE'
-
-type EstadoConsulta =
-  | 'DISPONIBLE'
-  | 'AGENDADA'
-  | 'UTILIZADA'
-  | 'VENCIDA'
-
-type ConsultaRecepcion = {
-  id: string
-  dni: string
-  cliente: string
-  especialidad: string
-  fechaCompra: string
-  vencimiento: string
-  estadoPago: EstadoPago
-  fechaPago?: string
-  estadoConsulta: EstadoConsulta
+const ESTADOS: Record<string, string> = {
+  DISPONIBLE: 'Disponible',
+  AGENDADA: 'Agendada',
+  UTILIZADA: 'Utilizada',
+  VENCIDA: 'Vencida',
 }
 
-const consultasDemo: ConsultaRecepcion[] = [
-  {
-    id: '001',
-    dni: '74859621',
-    cliente: 'María Fernanda López',
-    especialidad: 'Sin especialidad asignada',
-    fechaCompra: '20/10/2026',
-    vencimiento: '20/11/2026',
-    estadoPago: 'PENDIENTE',
-    estadoConsulta: 'DISPONIBLE',
-  },
-  {
-    id: '002',
-    dni: '70541236',
-    cliente: 'Diego Salazar Mendoza',
-    especialidad: 'Dermatología',
-    fechaCompra: '18/10/2026',
-    vencimiento: '18/11/2026',
-    estadoPago: 'PAGADA',
-    fechaPago: '18/10/2026',
-    estadoConsulta: 'DISPONIBLE',
-  },
-  {
-    id: '003',
-    dni: '74859621',
-    cliente: 'María Fernanda López',
-    especialidad: 'Cardiología',
-    fechaCompra: '15/10/2026',
-    vencimiento: '15/11/2026',
-    estadoPago: 'PAGADA',
-    fechaPago: '15/10/2026',
-    estadoConsulta: 'AGENDADA',
-  },
-  {
-    id: '004',
-    dni: '71652348',
-    cliente: 'Lucía Torres García',
-    especialidad: 'Medicina General',
-    fechaCompra: '02/09/2026',
-    vencimiento: '02/10/2026',
-    estadoPago: 'PAGADA',
-    fechaPago: '02/09/2026',
-    estadoConsulta: 'UTILIZADA',
-  },
-  {
-    id: '005',
-    dni: '72345681',
-    cliente: 'Pedro Ramos Silva',
-    especialidad: 'Dermatología',
-    fechaCompra: '01/09/2026',
-    vencimiento: '01/10/2026',
-    estadoPago: 'PENDIENTE',
-    estadoConsulta: 'VENCIDA',
-  },
-]
-
 function RecepcionConsultasPage() {
-  const [busqueda, setBusqueda] = useState('')
-  const [filtroPago, setFiltroPago] = useState<
-    'TODAS' | EstadoPago
-  >('TODAS')
+  const navigate = useNavigate()
+  const [params] = useSearchParams()
 
-  const [filtroEstado, setFiltroEstado] = useState<
-    'TODOS' | EstadoConsulta
-  >('TODOS')
+  const [busqueda, setBusqueda] = useState(params.get('dni') ?? '')
+  const [resultado, setResultado] = useState<ResultadoClienteRecepcion | null>(null)
+  const [filtroPago, setFiltroPago] = useState('TODAS')
+  const [filtroEstado, setFiltroEstado] = useState('TODOS')
 
-  const [consultaSeleccionada, setConsultaSeleccionada] =
-    useState<ConsultaRecepcion | null>(null)
+  const [detalle, setDetalle] = useState<Consulta | null>(null)
+  const [pago, setPago] = useState<Consulta | null>(null)
+  const [mostrarCompra, setMostrarCompra] = useState(false)
+  const [precio, setPrecio] = useState(38)
 
-  const [consultaConfirmarPago, setConsultaConfirmarPago] =
-    useState<ConsultaRecepcion | null>(null)
+  const [cargando, setCargando] = useState(false)
+  const [procesando, setProcesando] = useState(false)
+  const [error, setError] = useState('')
+  const [mensaje, setMensaje] = useState('')
 
-  const consultasFiltradas = useMemo(() => {
-    const termino = busqueda.trim().toLowerCase()
+  const usuario = resultado?.cliente.usuario
+  const nombre = usuario ? `${usuario.nombres} ${usuario.apellidos}` : ''
 
-    return consultasDemo.filter((consulta) => {
-      const coincideBusqueda =
-        !termino ||
-        consulta.dni.includes(termino) ||
-        consulta.cliente.toLowerCase().includes(termino) ||
-        consulta.id.includes(termino)
+  async function buscarCliente() {
+    if (cargando || procesando) return
 
-      const coincidePago =
-        filtroPago === 'TODAS' ||
-        consulta.estadoPago === filtroPago
+    setError('')
+    setMensaje('')
+    setResultado(null)
 
-      const coincideEstado =
-        filtroEstado === 'TODOS' ||
-        consulta.estadoConsulta === filtroEstado
+    if (!/^\d{8}$/.test(busqueda.trim())) {
+      setError('Ingresa un DNI válido de ocho dígitos.')
+      return
+    }
 
-      return (
-        coincideBusqueda &&
-        coincidePago &&
-        coincideEstado
-      )
-    })
-  }, [busqueda, filtroPago, filtroEstado])
+    setCargando(true)
 
-  const confirmarPago = () => {
-    if (!consultaConfirmarPago) return
-
-    /*
-     * DEMO VISUAL TEMPORAL.
-     *
-     * La confirmación real será realizada por Flask.
-     * El backend actualizará estado_pago, fecha_pago
-     * y confirmado_por en Supabase.
-     */
-    console.log(
-      'Confirmar pago de consulta:',
-      consultaConfirmarPago.id,
-    )
-
-    setConsultaConfirmarPago(null)
+    try {
+      setResultado(await recepcionService.buscarCliente(busqueda.trim()))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se pudo encontrar al cliente.')
+    } finally {
+      setCargando(false)
+    }
   }
+
+  async function actualizarCliente(dni: string) {
+    try {
+      setResultado(await recepcionService.buscarCliente(dni))
+    } catch {
+      setError('La operación fue registrada, pero no se pudo actualizar el listado. Realiza nuevamente la búsqueda.')
+    }
+  }
+
+  function puedeConfirmar(consulta: Consulta) {
+    return (
+      consulta.estado_pago === 'PENDIENTE' &&
+      consulta.canal === 'CLINICA' &&
+      ['DISPONIBLE', 'AGENDADA'].includes(consulta.estado_consulta) &&
+      consulta.fecha_vencimiento.slice(0, 10) >= fechaActualLima()
+    )
+  }
+
+  async function registrarCompra() {
+    if (!resultado || procesando) return
+
+    setProcesando(true)
+    setError('')
+    setMensaje('')
+
+    try {
+      const respuesta = await recepcionService.registrarCompra(
+        resultado.cliente.id_cliente,
+        precio
+      )
+
+      if (!respuesta.exito) {
+        throw new Error('No se pudo registrar la compra.')
+      }
+
+      setMostrarCompra(false)
+      setMensaje(`Consulta #${respuesta.id_consulta} registrada correctamente. Pago pendiente.`)
+
+      await actualizarCliente(resultado.cliente.usuario.dni)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se pudo registrar la compra.')
+    } finally {
+      setProcesando(false)
+    }
+  }
+
+  async function confirmarPago() {
+    if (!pago || !resultado || procesando || !puedeConfirmar(pago)) return
+
+    setProcesando(true)
+    setError('')
+    setMensaje('')
+
+    try {
+      const respuesta = await recepcionService.confirmarPago(pago.id_consulta)
+
+      if (!respuesta.exito) {
+        throw new Error(respuesta.mensaje ?? 'No se pudo confirmar el pago.')
+      }
+
+      const idConsulta = pago.id_consulta
+
+      setResultado(actual => actual ? {
+        ...actual,
+        consultas: actual.consultas.map(c =>
+          c.id_consulta === idConsulta
+            ? { ...c, estado_pago: 'PAGADA' }
+            : c
+        ),
+      } : actual)
+
+      setPago(null)
+      setDetalle(null)
+      setMensaje(`Pago de la consulta #${idConsulta} confirmado correctamente.`)
+
+      await actualizarCliente(resultado.cliente.usuario.dni)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se pudo confirmar el pago.')
+    } finally {
+      setProcesando(false)
+    }
+  }
+
+  function obtenerEspecialidad(idConsulta: number) {
+    const cita = resultado?.citas
+      .filter(c => c.id_consulta === idConsulta)
+      .sort((a, b) =>
+        Number(b.estado === 'AGENDADA') -
+        Number(a.estado === 'AGENDADA') ||
+        b.fecha_inicio.localeCompare(a.fecha_inicio)
+      )[0]
+
+    return cita?.doctor?.especialidad?.nombre ?? 'Sin especialidad asignada'
+  }
+
+  function agendar(consulta: Consulta) {
+    if (!usuario) return
+
+    navigate(
+      `/recepcion/citas?dni=${usuario.dni}&consulta=${consulta.id_consulta}&modo=agendar`
+    )
+  }
+
+  const consultasFiltradas = (resultado?.consultas ?? []).filter(c =>
+    (filtroPago === 'TODAS' || c.estado_pago === filtroPago) &&
+    (filtroEstado === 'TODOS' || c.estado_consulta === filtroEstado)
+  )
+
+  const errorModal = error && (mostrarCompra || pago !== null)
 
   return (
     <RecepcionLayout>
       <div className="recepcion-page">
+
         <section className="recepcion-heading">
           <div>
             <span>Gestión de consultas</span>
             <h1>Consultas adquiridas</h1>
-            <p>
-              Consulta rápidamente el estado, vigencia y pago
-              de las consultas de los clientes.
-            </p>
+            <p>Registra compras y consulta el estado, vigencia y pago de las consultas de los clientes.</p>
           </div>
-
           <div className="recepcion-heading-icon">
             <CreditCard size={27} />
           </div>
         </section>
 
         <section className="recepcion-section-card">
-          <div className="recepcion-consultas-toolbar">
+
+          <form className="recepcion-consultas-toolbar" onSubmit={e => {
+            e.preventDefault()
+            void buscarCliente()
+          }}>
             <div className="recepcion-list-search">
               <Search size={17} />
-
               <input
                 type="text"
-                placeholder="Buscar por DNI, cliente o N.° de consulta..."
+                inputMode="numeric"
+                maxLength={8}
+                placeholder="Buscar cliente por DNI..."
+                aria-label="DNI del cliente"
                 value={busqueda}
-                onChange={(event) =>
-                  setBusqueda(event.target.value)
-                }
+                disabled={cargando || procesando}
+                onChange={e => {
+                  setBusqueda(e.target.value.replace(/\D/g, '').slice(0, 8))
+                  setResultado(null)
+                  setError('')
+                  setMensaje('')
+                }}
               />
             </div>
 
+            <button
+              type="submit"
+              className="recepcion-primary-small"
+              disabled={cargando || procesando || busqueda.length !== 8}
+            >
+              <Search size={16} />
+              {cargando ? 'Buscando...' : 'Buscar'}
+            </button>
+
             <div className="recepcion-filter-group">
-              <select
-                value={filtroPago}
-                onChange={(event) =>
-                  setFiltroPago(
-                    event.target.value as
-                      | 'TODAS'
-                      | EstadoPago,
-                  )
-                }
-              >
-                <option value="TODAS">
-                  Todos los pagos
-                </option>
+              <select aria-label="Estado de pago" value={filtroPago}
+                onChange={e => setFiltroPago(e.target.value)}>
+                <option value="TODAS">Todos los pagos</option>
                 <option value="PAGADA">Pagadas</option>
-                <option value="PENDIENTE">
-                  Pendientes
-                </option>
+                <option value="PENDIENTE">Pendientes</option>
               </select>
 
-              <select
-                value={filtroEstado}
-                onChange={(event) =>
-                  setFiltroEstado(
-                    event.target.value as
-                      | 'TODOS'
-                      | EstadoConsulta,
-                  )
-                }
-              >
-                <option value="TODOS">
-                  Todos los estados
-                </option>
-                <option value="DISPONIBLE">
-                  Disponible
-                </option>
-                <option value="AGENDADA">
-                  Agendada
-                </option>
-                <option value="UTILIZADA">
-                  Utilizada
-                </option>
-                <option value="VENCIDA">
-                  Vencida
-                </option>
+              <select aria-label="Estado de consulta" value={filtroEstado}
+                onChange={e => setFiltroEstado(e.target.value)}>
+                <option value="TODOS">Todos los estados</option>
+                {Object.entries(ESTADOS).map(([valor, texto]) => (
+                  <option key={valor} value={valor}>{texto}</option>
+                ))}
               </select>
             </div>
-          </div>
+          </form>
+
+          {error && !errorModal && (
+            <p role="alert">{error}</p>
+          )}
+
+          {mensaje && (
+            <p role="status">
+              <CheckCircle2 size={17} /> {mensaje}
+            </p>
+          )}
+
+          {usuario && (
+            <div className="recepcion-subheading">
+              <div>
+                <span>DNI {usuario.dni}</span>
+                <h3>{nombre}</h3>
+                <p>{resultado?.consultas.length ?? 0} consultas adquiridas</p>
+              </div>
+
+              <button
+                type="button"
+                className="recepcion-primary-small"
+                disabled={procesando}
+                onClick={() => {
+                  setPrecio(38)
+                  setError('')
+                  setMensaje('')
+                  setMostrarCompra(true)
+                }}
+              >
+                <Plus size={17} />
+                Registrar compra
+              </button>
+            </div>
+          )}
 
           <div className="recepcion-table-wrapper">
             <table className="recepcion-table">
@@ -245,56 +289,28 @@ function RecepcionConsultasPage() {
               </thead>
 
               <tbody>
-                {consultasFiltradas.map((consulta) => (
-                  <tr key={consulta.id}>
-                    <td>
-                      <strong>#{consulta.id}</strong>
-                    </td>
+                {consultasFiltradas.map(consulta => (
+                  <tr key={consulta.id_consulta}>
+                    <td><strong>#{consulta.id_consulta}</strong></td>
+                    <td>{usuario?.dni}</td>
+                    <td>{nombre}</td>
+                    <td>{obtenerEspecialidad(consulta.id_consulta)}</td>
+                    <td>{formatearFecha(consulta.fecha_vencimiento)}</td>
 
                     <td>
-                      <strong>{consulta.dni}</strong>
-                    </td>
-
-                    <td>{consulta.cliente}</td>
-
-                    <td>{consulta.especialidad}</td>
-
-                    <td>{consulta.vencimiento}</td>
-
-                    <td>
-                      <span
-                        className={`recepcion-payment-badge ${
-                          consulta.estadoPago === 'PAGADA'
-                            ? 'paid'
-                            : 'pending'
-                        }`}
-                      >
-                        {consulta.estadoPago === 'PAGADA' ? (
-                          <CheckCircle2 size={13} />
-                        ) : (
-                          <Clock3 size={13} />
-                        )}
-
-                        {consulta.estadoPago === 'PAGADA'
-                          ? 'Pagada'
-                          : 'Pendiente'}
+                      <span className={`recepcion-payment-badge ${
+                        consulta.estado_pago === 'PAGADA' ? 'paid' : 'pending'
+                      }`}>
+                        {consulta.estado_pago === 'PAGADA'
+                          ? <CheckCircle2 size={13} />
+                          : <Clock3 size={13} />}
+                        {consulta.estado_pago === 'PAGADA' ? 'Pagada' : 'Pendiente'}
                       </span>
                     </td>
 
                     <td>
-                      <span
-                        className={`recepcion-consulta-status ${consulta.estadoConsulta.toLowerCase()}`}
-                      >
-                        {consulta.estadoConsulta ===
-                        'DISPONIBLE'
-                          ? 'Disponible'
-                          : consulta.estadoConsulta ===
-                              'AGENDADA'
-                            ? 'Agendada'
-                            : consulta.estadoConsulta ===
-                                'UTILIZADA'
-                              ? 'Utilizada'
-                              : 'Vencida'}
+                      <span className={`recepcion-consulta-status ${consulta.estado_consulta.toLowerCase()}`}>
+                        {ESTADOS[consulta.estado_consulta]}
                       </span>
                     </td>
 
@@ -303,33 +319,40 @@ function RecepcionConsultasPage() {
                         <button
                           type="button"
                           className="recepcion-icon-button"
+                          aria-label={`Ver consulta ${consulta.id_consulta}`}
                           title="Ver detalle"
-                          onClick={() =>
-                            setConsultaSeleccionada(
-                              consulta,
-                            )
-                          }
+                          onClick={() => setDetalle(consulta)}
                         >
                           <Eye size={15} />
                         </button>
 
-                        {consulta.estadoPago ===
-                          'PENDIENTE' &&
-                          consulta.estadoConsulta !==
-                            'VENCIDA' && (
-                            <button
-                              type="button"
-                              className="recepcion-pay-button"
-                              onClick={() =>
-                                setConsultaConfirmarPago(
-                                  consulta,
-                                )
-                              }
-                            >
-                              <CreditCard size={14} />
-                              Confirmar pago
-                            </button>
-                          )}
+                        {puedeConfirmar(consulta) && (
+                          <button
+                            type="button"
+                            className="recepcion-pay-button"
+                            disabled={procesando}
+                            onClick={() => {
+                              setError('')
+                              setMensaje('')
+                              setPago(consulta)
+                            }}
+                          >
+                            <CreditCard size={14} />
+                            Confirmar pago
+                          </button>
+                        )}
+
+                        {consulta.estado_consulta === 'DISPONIBLE' && (
+                          <button
+                            type="button"
+                            className="recepcion-icon-button"
+                            title="Agendar cita"
+                            aria-label={`Agendar consulta ${consulta.id_consulta}`}
+                            onClick={() => agendar(consulta)}
+                          >
+                            <CalendarDays size={16} />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -341,10 +364,16 @@ function RecepcionConsultasPage() {
                       <div className="recepcion-empty">
                         <Search size={25} />
                         <strong>
-                          No encontramos consultas
+                          {cargando
+                            ? 'Consultando información...'
+                            : resultado
+                              ? 'No encontramos consultas'
+                              : 'Busca un cliente por DNI'}
                         </strong>
                         <span>
-                          Cambia la búsqueda o los filtros.
+                          {resultado
+                            ? 'Cambia los filtros o registra una compra.'
+                            : 'Ingresa el documento del cliente para continuar.'}
                         </span>
                       </div>
                     </td>
@@ -355,133 +384,167 @@ function RecepcionConsultasPage() {
           </div>
         </section>
 
-        {/* DETALLE DE CONSULTA */}
-        {consultaSeleccionada && (
+        {detalle && (
           <div className="recepcion-modal-backdrop">
-            <section className="recepcion-modal">
+            <section className="recepcion-modal" role="dialog"
+              aria-modal="true" aria-labelledby="titulo-detalle">
+
               <div className="recepcion-modal-heading">
                 <div>
                   <span>Detalle de consulta</span>
-                  <h2>
-                    Consulta #{consultaSeleccionada.id}
-                  </h2>
-                  <p>{consultaSeleccionada.cliente}</p>
+                  <h2 id="titulo-detalle">Consulta #{detalle.id_consulta}</h2>
+                  <p>{nombre}</p>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    setConsultaSeleccionada(null)
-                  }
-                  aria-label="Cerrar"
-                >
+                <button type="button" aria-label="Cerrar" onClick={() => setDetalle(null)}>
                   <X size={19} />
                 </button>
               </div>
 
               <div className="recepcion-detail-grid">
-                <div>
-                  <span>DNI</span>
-                  <strong>
-                    {consultaSeleccionada.dni}
-                  </strong>
-                </div>
-
-                <div>
-                  <span>Especialidad</span>
-                  <strong>
-                    {consultaSeleccionada.especialidad}
-                  </strong>
-                </div>
-
-                <div>
-                  <span>Fecha de adquisición</span>
-                  <strong>
-                    {consultaSeleccionada.fechaCompra}
-                  </strong>
-                </div>
-
-                <div>
-                  <span>Vigencia</span>
-                  <strong>
-                    {consultaSeleccionada.vencimiento}
-                  </strong>
-                </div>
-
-                <div>
-                  <span>Estado de consulta</span>
-                  <strong>
-                    {consultaSeleccionada.estadoConsulta}
-                  </strong>
-                </div>
-
-                <div>
-                  <span>Estado de pago</span>
-
-                  <span
-                    className={`recepcion-payment-badge ${
-                      consultaSeleccionada.estadoPago ===
-                      'PAGADA'
-                        ? 'paid'
-                        : 'pending'
-                    }`}
-                  >
-                    {consultaSeleccionada.estadoPago ===
-                    'PAGADA'
-                      ? 'Pagada'
-                      : 'Pendiente'}
-                  </span>
-                </div>
-
-                {consultaSeleccionada.fechaPago && (
-                  <div>
-                    <span>Fecha de pago</span>
-                    <strong>
-                      {consultaSeleccionada.fechaPago}
-                    </strong>
+                {[
+                  ['DNI', usuario?.dni],
+                  ['Especialidad', obtenerEspecialidad(detalle.id_consulta)],
+                  ['Fecha de adquisición', formatearFecha(detalle.fecha_compra)],
+                  ['Vigencia', formatearFecha(detalle.fecha_vencimiento)],
+                  ['Importe', `S/ ${Number(detalle.precio).toFixed(2)}`],
+                  ['Canal de compra', detalle.canal],
+                  ['Estado de consulta', ESTADOS[detalle.estado_consulta]],
+                  ['Estado de pago', detalle.estado_pago],
+                  ['Reprogramaciones restantes', detalle.reprogramaciones_restantes],
+                ].map(([etiqueta, valor]) => (
+                  <div key={etiqueta}>
+                    <span>{etiqueta}</span>
+                    <strong>{valor ?? 'No disponible'}</strong>
                   </div>
-                )}
+                ))}
               </div>
 
-              {consultaSeleccionada.estadoPago ===
-                'PENDIENTE' &&
-                consultaSeleccionada.estadoConsulta !==
-                  'VENCIDA' && (
+              {detalle.canal === 'BCP' && detalle.estado_pago === 'PENDIENTE' && (
+                <div className="recepcion-payment-warning">
+                  Esta operación requiere confirmación del pago POS BCP y evidencia del voucher.
+                </div>
+              )}
+
+              <div className="recepcion-modal-actions">
+                {puedeConfirmar(detalle) && (
                   <button
                     type="button"
                     className="recepcion-modal-primary"
                     onClick={() => {
-                      setConsultaSeleccionada(null)
-                      setConsultaConfirmarPago(
-                        consultaSeleccionada,
-                      )
+                      setPago(detalle)
+                      setDetalle(null)
+                      setError('')
+                      setMensaje('')
                     }}
                   >
                     <CreditCard size={16} />
                     Confirmar pago
                   </button>
                 )}
+
+                {detalle.estado_consulta === 'DISPONIBLE' && (
+                  <button type="button" className="recepcion-modal-primary"
+                    onClick={() => agendar(detalle)}>
+                    <CalendarDays size={16} />
+                    Agendar cita
+                  </button>
+                )}
+              </div>
             </section>
           </div>
         )}
 
-        {/* CONFIRMACIÓN DE PAGO */}
-        {consultaConfirmarPago && (
+        {mostrarCompra && resultado && (
           <div className="recepcion-modal-backdrop">
-            <section className="recepcion-modal small">
+            <section className="recepcion-modal" role="dialog"
+              aria-modal="true" aria-labelledby="titulo-compra">
+
+              <div className="recepcion-modal-heading">
+                <div>
+                  <span>Nueva adquisición</span>
+                  <h2 id="titulo-compra">Registrar compra</h2>
+                  <p>{nombre} — DNI {usuario?.dni}</p>
+                </div>
+                <button type="button" aria-label="Cerrar" disabled={procesando}
+                  onClick={() => setMostrarCompra(false)}>
+                  <X size={19} />
+                </button>
+              </div>
+
+              <div className="recepcion-detail-grid">
+                <div>
+                  <span>Canal de compra</span>
+                  <strong>Clínica</strong>
+                </div>
+
+                <div>
+                  <span>Fecha de adquisición</span>
+                  <strong>{formatearFecha(fechaActualLima())}</strong>
+                </div>
+
+                <div>
+                  <span>Vigencia</span>
+                  <strong>Un mes desde la adquisición</strong>
+                </div>
+
+                <div>
+                  <span>Estado inicial</span>
+                  <strong>Pago pendiente</strong>
+                </div>
+              </div>
+
+              <form onSubmit={e => {
+                e.preventDefault()
+                void registrarCompra()
+              }}>
+                <div className="recepcion-filter-group">
+                  <label>
+                    Tipo de consulta
+                    <select value={precio} disabled={procesando}
+                      onChange={e => setPrecio(Number(e.target.value))}>
+                      <option value={38}>Consulta general — S/ 38.00</option>
+                      <option value={30}>Nutrición — S/ 30.00</option>
+                      <option value={65}>Psiquiatría — S/ 65.00</option>
+                    </select>
+                  </label>
+                </div>
+
+                <div className="recepcion-payment-warning">
+                  La consulta se registrará como pendiente de pago.
+                  Confirma el pago únicamente después de verificar que fue recibido.
+                </div>
+
+                {error && <p role="alert">{error}</p>}
+
+                <div className="recepcion-modal-actions">
+                  <button type="button" className="recepcion-secondary-button"
+                    disabled={procesando} onClick={() => setMostrarCompra(false)}>
+                    Cancelar
+                  </button>
+
+                  <button type="submit" className="recepcion-modal-primary"
+                    disabled={procesando}>
+                    <Plus size={16} />
+                    {procesando ? 'Registrando...' : 'Registrar compra'}
+                  </button>
+                </div>
+              </form>
+            </section>
+          </div>
+        )}
+
+        {pago && (
+          <div className="recepcion-modal-backdrop">
+            <section className="recepcion-modal small" role="dialog"
+              aria-modal="true" aria-labelledby="titulo-pago">
+
               <div className="recepcion-modal-heading">
                 <div>
                   <span>Confirmación</span>
-                  <h2>Confirmar pago</h2>
+                  <h2 id="titulo-pago">Confirmar pago</h2>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    setConsultaConfirmarPago(null)
-                  }
-                  aria-label="Cerrar"
-                >
+                <button type="button" aria-label="Cerrar" disabled={procesando}
+                  onClick={() => setPago(null)}>
                   <X size={19} />
                 </button>
               </div>
@@ -492,41 +555,30 @@ function RecepcionConsultasPage() {
                 </div>
 
                 <p>
-                  Vas a confirmar como pagada la consulta{' '}
-                  <strong>
-                    #{consultaConfirmarPago.id}
-                  </strong>{' '}
-                  de{' '}
-                  <strong>
-                    {consultaConfirmarPago.cliente}
-                  </strong>
-                  .
+                  Vas a confirmar el pago de la consulta
+                  <strong> #{pago.id_consulta}</strong> de <strong>{nombre}</strong>.
                 </p>
 
+                <h2>S/ {Number(pago.precio).toFixed(2)}</h2>
+
                 <div className="recepcion-payment-warning">
-                  Esta acción deberá quedar registrada con
-                  fecha y usuario que confirmó el pago.
+                  Confirma únicamente si el pago fue recibido y verificado.
+                  La operación quedará registrada con tu usuario y fecha.
                 </div>
               </div>
 
+              {error && <p role="alert">{error}</p>}
+
               <div className="recepcion-modal-actions">
-                <button
-                  type="button"
-                  className="recepcion-secondary-button"
-                  onClick={() =>
-                    setConsultaConfirmarPago(null)
-                  }
-                >
+                <button type="button" className="recepcion-secondary-button"
+                  disabled={procesando} onClick={() => setPago(null)}>
                   Cancelar
                 </button>
 
-                <button
-                  type="button"
-                  className="recepcion-modal-primary"
-                  onClick={confirmarPago}
-                >
+                <button type="button" className="recepcion-modal-primary"
+                  disabled={procesando} onClick={confirmarPago}>
                   <CheckCircle2 size={16} />
-                  Sí, confirmar pago
+                  {procesando ? 'Confirmando...' : 'Sí, confirmar pago'}
                 </button>
               </div>
             </section>

@@ -7,33 +7,141 @@ import {
   Search,
   Users,
 } from 'lucide-react'
-import { useState } from 'react'
+
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
 import RecepcionLayout from '../components/RecepcionLayout'
+import { recepcionService } from '../../../services/recepcionService'
+import type { CitaRecepcion } from '../../../services/recepcionService'
+import { fechaActualLima } from '../../../services/clienteService'
+import { obtenerSesion } from '../../../services/api'
+
 import '../styles/RecepcionPages.css'
 
 function RecepcionInicioPage() {
   const navigate = useNavigate()
+
   const [dni, setDni] = useState('')
+  const [citas, setCitas] = useState<CitaRecepcion[]>([])
+  const [cargando, setCargando] = useState(true)
+  const [error, setError] = useState('')
+  const [revision, setRevision] = useState(0)
+
+  const usuario = obtenerSesion()?.usuario
+  const nombre = usuario?.nombres.split(' ')[0]
+  const hoy = fechaActualLima()
+
+  const fechaVisible = new Intl.DateTimeFormat('es-PE', {
+    timeZone: 'America/Lima',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(new Date())
+
+  useEffect(() => {
+    let vigente = true
+
+    setCargando(true)
+    setError('')
+
+    recepcionService.listarCitas(hoy)
+      .then(datos => {
+        if (vigente) setCitas(datos)
+      })
+      .catch(e => {
+        if (vigente) {
+          setError(
+            e instanceof Error
+              ? e.message
+              : 'No se pudo cargar la agenda.'
+          )
+        }
+      })
+      .finally(() => {
+        if (vigente) setCargando(false)
+      })
+
+    return () => { vigente = false }
+  }, [hoy, revision])
 
   const buscarCliente = () => {
-    const dniLimpio = dni.trim()
-
-    if (!dniLimpio) return
+    if (!/^\d{8}$/.test(dni.trim())) return
 
     navigate(
-      `/recepcion/clientes?dni=${encodeURIComponent(dniLimpio)}`,
+      `/recepcion/clientes?dni=${encodeURIComponent(dni.trim())}`
     )
   }
+
+  const agendadas = citas.filter(c => c.estado === 'AGENDADA')
+  const atendidas = citas.filter(c => c.estado === 'ATENDIDA')
+
+  const pendientesPago = agendadas.filter(
+    c => c.consulta?.estado_pago === 'PENDIENTE'
+  )
+
+  const indicadores = [
+    {
+      titulo: 'Citas de hoy',
+      valor: citas.length,
+      icono: CalendarDays,
+    },
+    {
+      titulo: 'Citas agendadas',
+      valor: agendadas.length,
+      icono: Clock3,
+    },
+    {
+      titulo: 'Citas atendidas',
+      valor: atendidas.length,
+      icono: CheckCircle2,
+    },
+    {
+      titulo: 'Citas con pago pendiente',
+      valor: pendientesPago.length,
+      icono: ClipboardList,
+    },
+  ]
+
+  const accesos = [
+    {
+      titulo: 'Gestionar clientes',
+      descripcion: 'Buscar y consultar información',
+      ruta: '/recepcion/clientes',
+      icono: Users,
+    },
+    {
+      titulo: 'Ver consultas',
+      descripcion: 'Registrar compras y revisar consultas',
+      ruta: '/recepcion/consultas',
+      icono: ClipboardList,
+    },
+    {
+      titulo: 'Gestionar citas',
+      descripcion: 'Consultar la agenda médica',
+      ruta: '/recepcion/citas',
+      icono: CalendarDays,
+    },
+    {
+      titulo: 'Verificar pagos',
+      descripcion: 'Consultar y confirmar pagos autorizados',
+      ruta: '/recepcion/consultas',
+      icono: CheckCircle2,
+    },
+  ]
 
   return (
     <RecepcionLayout>
       <div className="recepcion-page">
+
         <section className="recepcion-heading">
           <div>
             <span>Portal de recepción</span>
-            <h1>Bienvenido a MiDoc</h1>
+
+            <h1>
+              {nombre ? `¡Hola, ${nombre}!` : 'Bienvenido a MiDoc'}
+            </h1>
+
             <p>
               Gestiona clientes, consultas adquiridas y citas médicas
               desde un solo lugar.
@@ -42,7 +150,7 @@ function RecepcionInicioPage() {
 
           <div className="recepcion-date">
             <CalendarDays size={18} />
-            22 de octubre de 2026
+            {fechaVisible}
           </div>
         </section>
 
@@ -62,68 +170,62 @@ function RecepcionInicioPage() {
             </div>
           </div>
 
-          <div className="recepcion-dni-search">
+          <form className="recepcion-dni-search" onSubmit={e => {
+            e.preventDefault()
+            buscarCliente()
+          }}>
             <input
               type="text"
               inputMode="numeric"
               maxLength={8}
               placeholder="Ingresa los 8 dígitos del DNI"
+              aria-label="DNI del cliente"
               value={dni}
-              onChange={(event) =>
-                setDni(event.target.value.replace(/\D/g, ''))
+              onChange={e =>
+                setDni(e.target.value.replace(/\D/g, '').slice(0, 8))
               }
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') buscarCliente()
-              }}
             />
 
-            <button type="button" onClick={buscarCliente}>
+            <button type="submit" disabled={dni.length !== 8}>
               <Search size={17} />
               Buscar
             </button>
-          </div>
+          </form>
         </section>
 
-        <section className="recepcion-summary-grid">
-          <article className="recepcion-summary-card">
-            <div className="recepcion-summary-icon">
-              <Users size={20} />
-            </div>
-            <div>
-              <span>Clientes registrados</span>
-              <strong>124</strong>
-            </div>
-          </article>
+        {error && (
+          <section className="recepcion-section-card" role="alert">
+            <p>{error}</p>
 
-          <article className="recepcion-summary-card">
-            <div className="recepcion-summary-icon">
-              <ClipboardList size={20} />
-            </div>
-            <div>
-              <span>Consultas adquiridas</span>
-              <strong>56</strong>
-            </div>
-          </article>
+            <button
+              type="button"
+              className="recepcion-primary-small"
+              onClick={() => setRevision(actual => actual + 1)}
+            >
+              Intentar nuevamente
+            </button>
+          </section>
+        )}
 
-          <article className="recepcion-summary-card">
-            <div className="recepcion-summary-icon">
-              <CalendarDays size={20} />
-            </div>
-            <div>
-              <span>Citas programadas</span>
-              <strong>32</strong>
-            </div>
-          </article>
+        <section className="recepcion-summary-grid" aria-busy={cargando}>
+          {indicadores.map(indicador => {
+            const Icono = indicador.icono
 
-          <article className="recepcion-summary-card">
-            <div className="recepcion-summary-icon">
-              <Clock3 size={20} />
-            </div>
-            <div>
-              <span>Citas de hoy</span>
-              <strong>8</strong>
-            </div>
-          </article>
+            return (
+              <article className="recepcion-summary-card" key={indicador.titulo}>
+                <div className="recepcion-summary-icon">
+                  <Icono size={20} />
+                </div>
+
+                <div>
+                  <span>{indicador.titulo}</span>
+                  <strong>
+                    {cargando || error ? '—' : indicador.valor}
+                  </strong>
+                </div>
+              </article>
+            )
+          })}
         </section>
 
         <section className="recepcion-section-card">
@@ -135,55 +237,29 @@ function RecepcionInicioPage() {
           </div>
 
           <div className="recepcion-quick-grid">
-            <button
-              type="button"
-              onClick={() => navigate('/recepcion/clientes')}
-            >
-              <Users size={22} />
-              <div>
-                <strong>Gestionar clientes</strong>
-                <span>Buscar y consultar información</span>
-              </div>
-              <ArrowRight size={17} />
-            </button>
+            {accesos.map(acceso => {
+              const Icono = acceso.icono
 
-            <button
-              type="button"
-              onClick={() => navigate('/recepcion/consultas')}
-            >
-              <ClipboardList size={22} />
-              <div>
-                <strong>Ver consultas</strong>
-                <span>Revisar consultas y estado de pago</span>
-              </div>
-              <ArrowRight size={17} />
-            </button>
+              return (
+                <button
+                  type="button"
+                  key={acceso.titulo}
+                  onClick={() => navigate(acceso.ruta)}
+                >
+                  <Icono size={22} />
 
-            <button
-              type="button"
-              onClick={() => navigate('/recepcion/citas')}
-            >
-              <CalendarDays size={22} />
-              <div>
-                <strong>Gestionar citas</strong>
-                <span>Consultar las citas programadas</span>
-              </div>
-              <ArrowRight size={17} />
-            </button>
+                  <div>
+                    <strong>{acceso.titulo}</strong>
+                    <span>{acceso.descripcion}</span>
+                  </div>
 
-            <button
-              type="button"
-              onClick={() => navigate('/recepcion/consultas')}
-            >
-              <CheckCircle2 size={22} />
-              <div>
-                <strong>Verificar pagos</strong>
-                <span>Identificar pagos pendientes rápidamente</span>
-              </div>
-              <ArrowRight size={17} />
-            </button>
+                  <ArrowRight size={17} />
+                </button>
+              )
+            })}
           </div>
         </section>
+
       </div>
     </RecepcionLayout>
   )
