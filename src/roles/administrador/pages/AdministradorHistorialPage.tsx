@@ -1,206 +1,276 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
-  Activity,
-  CheckCircle2,
-  Eye,
-  Filter,
-  History,
-  Search,
-  ShieldCheck,
-  X,
-  XCircle,
+  History, Search, Eye, X, Wallet,
+  CheckCircle2, CreditCard, Receipt,
+  ShieldCheck, Download, Image,
 } from 'lucide-react'
+
 import AdministradorLayout from '../components/AdministradorLayout'
+
+import {
+  historialService,
+  nombrePersona,
+  importeSoles,
+  fechaPagoLima,
+  MEDIOS_PAGO,
+} from '../../../services/historialService'
+
+import type {
+  OperacionPago,
+} from '../../../services/historialService'
+
+import {
+  formatearFecha,
+  formatearHora,
+} from '../../../services/clienteService'
+
+import {
+  NOMBRES_ROLES,
+} from '../../../services/administradorService'
+
 import '../styles/AdministradorPages.css'
 
-type RolOperacion =
-  | 'ADMINISTRADOR'
-  | 'DOCTOR'
-  | 'RECEPCION'
-  | 'PROMOTOR_BCP'
-  | 'CLIENTE'
-
-type ResultadoOperacion = 'EXITOSO' | 'RECHAZADO'
-
-interface Operacion {
-  id: number
-  fecha: string
-  hora: string
-  usuario: string
-  dni: string
-  rol: RolOperacion
-  accion: string
-  entidad: string
-  referencia: string
-  resultado: ResultadoOperacion
-  detalle: string
-}
-
-const operacionesDemo: Operacion[] = [
-  {
-    id: 1,
-    fecha: '22/10/2026',
-    hora: '10:32 a. m.',
-    usuario: 'Andrea Castro Vega',
-    dni: '43521678',
-    rol: 'RECEPCION',
-    accion: 'Registro de cita',
-    entidad: 'Cita',
-    referencia: 'Consulta #003',
-    resultado: 'EXITOSO',
-    detalle:
-      'Se registró una cita para la consulta #003 asociada a María Fernanda López.',
-  },
-  {
-    id: 2,
-    fecha: '22/10/2026',
-    hora: '10:08 a. m.',
-    usuario: 'Luis Mendoza Ruiz',
-    dni: '46987521',
-    rol: 'PROMOTOR_BCP',
-    accion: 'Registro de consulta adquirida',
-    entidad: 'Consulta',
-    referencia: 'Consulta #005',
-    resultado: 'EXITOSO',
-    detalle:
-      'Se registró una consulta adquirida para el cliente Diego Salazar Mendoza.',
-  },
-  {
-    id: 3,
-    fecha: '22/10/2026',
-    hora: '09:45 a. m.',
-    usuario: 'María Fernanda López García',
-    dni: '74859621',
-    rol: 'CLIENTE',
-    accion: 'Reprogramación de cita',
-    entidad: 'Cita',
-    referencia: 'Consulta #003',
-    resultado: 'EXITOSO',
-    detalle:
-      'El cliente reprogramó correctamente su cita. La operación consume una de sus reprogramaciones gratuitas.',
-  },
-  {
-    id: 4,
-    fecha: '22/10/2026',
-    hora: '09:20 a. m.',
-    usuario: 'Carlos Ramírez Soto',
-    dni: '48271635',
-    rol: 'DOCTOR',
-    accion: 'Actualización de estado',
-    entidad: 'Cita',
-    referencia: 'Cita #018',
-    resultado: 'EXITOSO',
-    detalle:
-      'El doctor actualizó el estado de la cita registrada a ATENDIDA.',
-  },
-  {
-    id: 5,
-    fecha: '21/10/2026',
-    hora: '04:18 p. m.',
-    usuario: 'Valeria Rojas Silva',
-    dni: '42156387',
-    rol: 'ADMINISTRADOR',
-    accion: 'Actualización de usuario',
-    entidad: 'Usuario',
-    referencia: 'DNI 45871236',
-    resultado: 'EXITOSO',
-    detalle:
-      'Se modificó el estado de acceso de la cuenta del usuario seleccionado.',
-  },
-  {
-    id: 6,
-    fecha: '21/10/2026',
-    hora: '03:42 p. m.',
-    usuario: 'María Fernanda López García',
-    dni: '74859621',
-    rol: 'CLIENTE',
-    accion: 'Reprogramación de cita',
-    entidad: 'Cita',
-    referencia: 'Consulta #003',
-    resultado: 'RECHAZADO',
-    detalle:
-      'La solicitud de reprogramación no pudo completarse porque el horario seleccionado dejó de estar disponible.',
-  },
-  {
-    id: 7,
-    fecha: '21/10/2026',
-    hora: '01:15 p. m.',
-    usuario: 'Andrea Castro Vega',
-    dni: '43521678',
-    rol: 'RECEPCION',
-    accion: 'Confirmación de pago',
-    entidad: 'Consulta',
-    referencia: 'Consulta #002',
-    resultado: 'EXITOSO',
-    detalle:
-      'Se confirmó el estado de pago de la consulta #002 y se actualizó a PAGADA.',
-  },
-]
-
-const etiquetasRol: Record<RolOperacion, string> = {
-  ADMINISTRADOR: 'Administrador',
-  DOCTOR: 'Doctor',
-  RECEPCION: 'Recepción',
-  PROMOTOR_BCP: 'Promotor BCP',
-  CLIENTE: 'Cliente',
-}
-
 function AdministradorHistorialPage() {
+  const [operaciones, setOperaciones] = useState<OperacionPago[]>([])
   const [busqueda, setBusqueda] = useState('')
-  const [filtroRol, setFiltroRol] = useState<'TODOS' | RolOperacion>('TODOS')
-  const [filtroResultado, setFiltroResultado] = useState<
-    'TODOS' | ResultadoOperacion
-  >('TODOS')
-  const [filtroAccion, setFiltroAccion] = useState('TODAS')
-  const [operacionSeleccionada, setOperacionSeleccionada] =
-    useState<Operacion | null>(null)
+  const [canal, setCanal] = useState('TODOS')
+  const [medioPago, setMedioPago] = useState('TODOS')
+  const [rol, setRol] = useState('TODOS')
+  const [desde, setDesde] = useState('')
+  const [hasta, setHasta] = useState('')
 
-  const acciones = useMemo(
-    () => [...new Set(operacionesDemo.map((operacion) => operacion.accion))],
-    [],
-  )
+  const [seleccionada, setSeleccionada] = useState<OperacionPago | null>(null)
+  const [voucherUrl, setVoucherUrl] = useState('')
+  const [cargandoVoucher, setCargandoVoucher] = useState(false)
+  const [errorVoucher, setErrorVoucher] = useState('')
 
-  const operacionesFiltradas = useMemo(() => {
+  const [cargando, setCargando] = useState(true)
+  const [error, setError] = useState('')
+  const [revision, setRevision] = useState(0)
+
+  useEffect(() => {
+    let vigente = true
+
+    setCargando(true)
+    setError('')
+
+    historialService.listarPagos()
+      .then(datos => {
+        if (vigente) setOperaciones(datos)
+      })
+      .catch(e => {
+        if (vigente) {
+          setError(e instanceof Error
+            ? e.message
+            : 'No se pudo cargar el historial financiero.')
+        }
+      })
+      .finally(() => {
+        if (vigente) setCargando(false)
+      })
+
+    return () => { vigente = false }
+  }, [revision])
+
+  const rangoInvalido = !!desde && !!hasta && desde > hasta
+
+  const filtradas = operaciones.filter(op => {
     const termino = busqueda.trim().toLowerCase()
 
-    return operacionesDemo.filter((operacion) => {
-      const coincideBusqueda =
-        !termino ||
-        operacion.usuario.toLowerCase().includes(termino) ||
-        operacion.dni.includes(termino) ||
-        operacion.entidad.toLowerCase().includes(termino) ||
-        operacion.referencia.toLowerCase().includes(termino) ||
-        operacion.accion.toLowerCase().includes(termino)
+    const texto = [
+      op.id_compra,
+      op.id_consulta,
+      op.numero_operacion,
+      nombrePersona(op.cliente),
+      op.cliente?.dni,
+      nombrePersona(op.registrado_por),
+      op.registrado_por?.dni,
+      nombrePersona(op.confirmado_por),
+      op.confirmado_por?.dni,
+      op.lugar_compra,
+    ].join(' ').toLowerCase()
 
-      const coincideRol =
-        filtroRol === 'TODOS' || operacion.rol === filtroRol
+    const fecha = fechaPagoLima(op.fecha_pago)
 
-      const coincideResultado =
-        filtroResultado === 'TODOS' ||
-        operacion.resultado === filtroResultado
+    return !rangoInvalido &&
+      texto.includes(termino) &&
+      (canal === 'TODOS' || op.canal === canal) &&
+      (
+        medioPago === 'TODOS' ||
+        (medioPago === 'SIN_REGISTRO' && !op.medio_pago) ||
+        op.medio_pago === medioPago
+      ) &&
+      (
+        rol === 'TODOS' ||
+        op.registrado_por?.rol.nombre === rol
+      ) &&
+      (!desde || (!!fecha && fecha >= desde)) &&
+      (!hasta || (!!fecha && fecha <= hasta))
+  })
 
-      const coincideAccion =
-        filtroAccion === 'TODAS' || operacion.accion === filtroAccion
+  const total = filtradas.reduce(
+    (suma, op) => suma + Math.round(Number(op.precio) * 100),
+    0
+  ) / 100
 
-      return (
-        coincideBusqueda &&
-        coincideRol &&
-        coincideResultado &&
-        coincideAccion
+  const indicadores = [
+    {
+      titulo: 'Operaciones pagadas',
+      valor: filtradas.length,
+      icono: CheckCircle2,
+    },
+    {
+      titulo: 'Importe registrado',
+      valor: importeSoles(total),
+      icono: Wallet,
+    },
+    {
+      titulo: 'Pagos POS BCP',
+      valor: filtradas.filter(op => op.medio_pago === 'POS_BCP').length,
+      icono: CreditCard,
+    },
+    {
+      titulo: 'Operaciones con voucher',
+      valor: filtradas.filter(op => op.tiene_voucher).length,
+      icono: Receipt,
+    },
+  ]
+
+  function abrirDetalle(op: OperacionPago) {
+    setSeleccionada(op)
+    setVoucherUrl('')
+    setErrorVoucher('')
+  }
+
+  function cerrarDetalle() {
+    if (cargandoVoucher) return
+
+    setSeleccionada(null)
+    setVoucherUrl('')
+    setErrorVoucher('')
+  }
+
+  async function consultarVoucher() {
+    if (!seleccionada || cargandoVoucher) return
+
+    setCargandoVoucher(true)
+    setErrorVoucher('')
+    setVoucherUrl('')
+
+    try {
+      const evidencia = await historialService.obtenerVoucher(
+        seleccionada.id_consulta
       )
-    })
-  }, [busqueda, filtroRol, filtroResultado, filtroAccion])
+
+      if (!evidencia.voucherUrl) {
+        throw new Error('No se pudo obtener la evidencia.')
+      }
+
+      setVoucherUrl(evidencia.voucherUrl)
+
+    } catch (e) {
+      setErrorVoucher(e instanceof Error
+        ? e.message
+        : 'No se pudo consultar el voucher.')
+    } finally {
+      setCargandoVoucher(false)
+    }
+  }
+
+  function limpiarFiltros() {
+    setBusqueda('')
+    setCanal('TODOS')
+    setMedioPago('TODOS')
+    setRol('TODOS')
+    setDesde('')
+    setHasta('')
+  }
+
+  function exportarCSV() {
+    const escapar = (valor: unknown) => {
+      let texto = String(valor ?? '')
+
+      // Previene la ejecución de fórmulas en Excel.
+      if (/^[\s]*[=+\-@]|^[\t\r\n]/.test(texto)) {
+        texto = "'" + texto
+      }
+
+      return `"${texto.replace(/"/g, '""')}"`
+    }
+
+    const encabezados = [
+      'Compra',
+      'Consulta',
+      'Fecha de compra',
+      'Fecha de pago',
+      'Cliente',
+      'DNI cliente',
+      'Registrado por',
+      'DNI registrador',
+      'Rol registrador',
+      'Confirmado por',
+      'DNI confirmador',
+      'Canal',
+      'Medio de pago',
+      'Numero de operacion',
+      'Importe PEN',
+      'Voucher registrado',
+    ]
+
+    const filas = filtradas.map(op => [
+      op.id_compra,
+      op.id_consulta,
+      op.fecha_compra,
+      op.fecha_pago
+        ? `${fechaPagoLima(op.fecha_pago)} ${formatearHora(op.fecha_pago)}`
+        : '',
+      nombrePersona(op.cliente),
+      op.cliente?.dni,
+      nombrePersona(op.registrado_por),
+      op.registrado_por?.dni,
+      op.registrado_por?.rol.nombre,
+      nombrePersona(op.confirmado_por),
+      op.confirmado_por?.dni,
+      op.canal,
+      op.medio_pago,
+      op.numero_operacion,
+      Number(op.precio).toFixed(2),
+      op.tiene_voucher ? 'SI' : 'NO',
+    ])
+
+    const contenido = [encabezados, ...filas]
+      .map(fila => fila.map(escapar).join(';'))
+      .join('\r\n')
+
+    const archivo = new Blob(
+      ['\uFEFF', contenido],
+      { type: 'text/csv;charset=utf-8;' }
+    )
+
+    const url = URL.createObjectURL(archivo)
+    const enlace = document.createElement('a')
+
+    enlace.href = url
+    enlace.download = 'midoc-historial-pagos.csv'
+
+    document.body.appendChild(enlace)
+    enlace.click()
+    enlace.remove()
+
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
 
   return (
     <AdministradorLayout>
       <div className="admin-page">
+
         <header className="admin-heading">
           <div>
-            <span>Trazabilidad del sistema</span>
+            <span>Control financiero</span>
             <h1>Historial de operaciones</h1>
             <p>
-              Consulta las operaciones registradas en MiDoc para identificar
-              quién realizó una acción, cuándo ocurrió y cuál fue su resultado.
+              Supervisa los pagos registrados, responsables
+              y evidencias de las operaciones de MiDoc.
             </p>
           </div>
 
@@ -210,361 +280,431 @@ function AdministradorHistorialPage() {
         </header>
 
         <section className="admin-summary-grid">
-          <article>
-            <div className="admin-summary-icon">
-              <Activity size={20} />
-            </div>
+          {indicadores.map(item => {
+            const Icono = item.icono
 
-            <div>
-              <span>Operaciones registradas</span>
-              <strong>{operacionesDemo.length}</strong>
-              <small>Registros de demostración</small>
-            </div>
-          </article>
+            return (
+              <article key={item.titulo}>
+                <div className="admin-summary-icon">
+                  <Icono size={20} />
+                </div>
 
-          <article>
-            <div className="admin-summary-icon">
-              <CheckCircle2 size={20} />
-            </div>
-
-            <div>
-              <span>Operaciones exitosas</span>
-              <strong>
-                {
-                  operacionesDemo.filter(
-                    (operacion) => operacion.resultado === 'EXITOSO',
-                  ).length
-                }
-              </strong>
-              <small>Procesadas correctamente</small>
-            </div>
-          </article>
-
-          <article>
-            <div className="admin-summary-icon">
-              <XCircle size={20} />
-            </div>
-
-            <div>
-              <span>Operaciones rechazadas</span>
-              <strong>
-                {
-                  operacionesDemo.filter(
-                    (operacion) => operacion.resultado === 'RECHAZADO',
-                  ).length
-                }
-              </strong>
-              <small>Sin modificación aplicada</small>
-            </div>
-          </article>
-
-          <article>
-            <div className="admin-summary-icon">
-              <ShieldCheck size={20} />
-            </div>
-
-            <div>
-              <span>Modo de consulta</span>
-              <strong>Solo lectura</strong>
-              <small>Los registros no se modifican</small>
-            </div>
-          </article>
+                <div>
+                  <span>{item.titulo}</span>
+                  <strong>
+                    {cargando || error ? '—' : item.valor}
+                  </strong>
+                  <small>Operaciones filtradas</small>
+                </div>
+              </article>
+            )
+          })}
         </section>
 
         <section className="admin-section-card">
+
           <div className="admin-section-heading">
             <div>
-              <span>Auditoría</span>
-              <h2>Registro de actividad</h2>
+              <span>Trazabilidad financiera</span>
+              <h2>Pagos confirmados</h2>
             </div>
+
+            <button
+              className="admin-primary-button"
+              disabled={cargando || !!error || !filtradas.length}
+              onClick={exportarCSV}
+            >
+              <Download size={15} />
+              Exportar CSV
+            </button>
           </div>
 
           <div className="admin-history-toolbar">
             <div className="admin-search">
               <Search size={15} />
-
               <input
-                type="text"
                 value={busqueda}
-                onChange={(event) => setBusqueda(event.target.value)}
-                placeholder="Buscar por usuario, DNI, acción o referencia..."
+                onChange={e => setBusqueda(e.target.value)}
+                placeholder="Buscar operación, DNI o trabajador..."
+                aria-label="Buscar operación"
               />
             </div>
-
-            <div className="admin-history-filters">
-              <div className="admin-filter-select">
-                <Filter size={13} />
-
-                <select
-                  value={filtroRol}
-                  onChange={(event) =>
-                    setFiltroRol(event.target.value as 'TODOS' | RolOperacion)
-                  }
-                >
-                  <option value="TODOS">Todos los roles</option>
-                  <option value="ADMINISTRADOR">Administrador</option>
-                  <option value="DOCTOR">Doctor</option>
-                  <option value="RECEPCION">Recepción</option>
-                  <option value="PROMOTOR_BCP">Promotor BCP</option>
-                  <option value="CLIENTE">Cliente</option>
-                </select>
-              </div>
-
-              <select
-                className="admin-simple-select"
-                value={filtroAccion}
-                onChange={(event) => setFiltroAccion(event.target.value)}
-              >
-                <option value="TODAS">Todas las acciones</option>
-
-                {acciones.map((accion) => (
-                  <option key={accion} value={accion}>
-                    {accion}
-                  </option>
-                ))}
-              </select>
-
-              <select
-                className="admin-simple-select"
-                value={filtroResultado}
-                onChange={(event) =>
-                  setFiltroResultado(
-                    event.target.value as
-                      | 'TODOS'
-                      | ResultadoOperacion,
-                  )
-                }
-              >
-                <option value="TODOS">Todos los resultados</option>
-                <option value="EXITOSO">Exitoso</option>
-                <option value="RECHAZADO">Rechazado</option>
-              </select>
-            </div>
           </div>
 
-          <div className="admin-table-wrapper">
-            <table className="admin-table admin-history-table">
-              <thead>
-                <tr>
-                  <th>Fecha y hora</th>
-                  <th>Usuario</th>
-                  <th>Rol</th>
-                  <th>Acción</th>
-                  <th>Entidad</th>
-                  <th>Resultado</th>
-                  <th>Detalle</th>
-                </tr>
-              </thead>
+          <div className="admin-payment-filters">
 
-              <tbody>
-                {operacionesFiltradas.map((operacion) => (
-                  <tr key={operacion.id}>
-                    <td>
-                      <div className="admin-history-date">
-                        <strong>{operacion.fecha}</strong>
-                        <span>{operacion.hora}</span>
-                      </div>
-                    </td>
+            <label>
+              Desde
+              <input
+                type="date"
+                value={desde}
+                onChange={e => setDesde(e.target.value)}
+              />
+            </label>
 
-                    <td>
-                      <div className="admin-history-user">
-                        <strong>{operacion.usuario}</strong>
-                        <span>DNI {operacion.dni}</span>
-                      </div>
-                    </td>
+            <label>
+              Hasta
+              <input
+                type="date"
+                value={hasta}
+                onChange={e => setHasta(e.target.value)}
+              />
+            </label>
 
-                    <td>
-                      <span
-                        className={`admin-role-badge ${operacion.rol.toLowerCase()}`}
-                      >
-                        {etiquetasRol[operacion.rol]}
-                      </span>
-                    </td>
+            <label>
+              Canal
+              <select
+                value={canal}
+                onChange={e => setCanal(e.target.value)}
+              >
+                <option value="TODOS">Todos los canales</option>
+                <option value="BCP">BCP</option>
+                <option value="CLINICA">Clínica</option>
+                <option value="WEB">Web</option>
+              </select>
+            </label>
 
-                    <td>{operacion.accion}</td>
-
-                    <td>
-                      <div className="admin-history-entity">
-                        <strong>{operacion.entidad}</strong>
-                        <span>{operacion.referencia}</span>
-                      </div>
-                    </td>
-
-                    <td>
-                      <span
-                        className={`admin-operation-result ${operacion.resultado.toLowerCase()}`}
-                      >
-                        {operacion.resultado === 'EXITOSO'
-                          ? 'Exitoso'
-                          : 'Rechazado'}
-                      </span>
-                    </td>
-
-                    <td>
-                      <button
-                        className="admin-icon-button"
-                        onClick={() =>
-                          setOperacionSeleccionada(operacion)
-                        }
-                        title="Ver detalle"
-                      >
-                        <Eye size={14} />
-                      </button>
-                    </td>
-                  </tr>
+            <label>
+              Medio de pago
+              <select
+                value={medioPago}
+                onChange={e => setMedioPago(e.target.value)}
+              >
+                <option value="TODOS">Todos los medios</option>
+                {Object.entries(MEDIOS_PAGO).map(([id, nombre]) => (
+                  <option key={id} value={id}>{nombre}</option>
                 ))}
-              </tbody>
-            </table>
+                <option value="SIN_REGISTRO">No registrado</option>
+              </select>
+            </label>
+
+            <label>
+              Rol del registrador
+              <select
+                value={rol}
+                onChange={e => setRol(e.target.value)}
+              >
+                <option value="TODOS">Todos los roles</option>
+                {Object.entries(NOMBRES_ROLES).map(([id, nombre]) => (
+                  <option key={id} value={id}>{nombre}</option>
+                ))}
+              </select>
+            </label>
+
+            <button
+              className="admin-secondary-button"
+              onClick={limpiarFiltros}
+            >
+              Limpiar filtros
+            </button>
           </div>
 
-          {operacionesFiltradas.length === 0 && (
-            <div className="admin-empty">
-              <History size={27} />
-              <strong>No se encontraron operaciones</strong>
-              <span>
-                Prueba con otros criterios de búsqueda o filtros.
-              </span>
+          {rangoInvalido && (
+            <p role="alert">El rango de fechas no es válido.</p>
+          )}
+
+          {cargando && <p role="status">Consultando operaciones...</p>}
+
+          {error && (
+            <div role="alert">
+              <p>{error}</p>
+              <button
+                className="admin-secondary-button"
+                onClick={() => setRevision(actual => actual + 1)}
+              >
+                Intentar nuevamente
+              </button>
             </div>
           )}
 
-          <div className="admin-results-count">
-            Mostrando {operacionesFiltradas.length} de{' '}
-            {operacionesDemo.length} operaciones
-          </div>
+          {!cargando && !error && (
+            <>
+              <div className="admin-table-wrapper">
+                <table className="admin-table admin-history-table">
+                  <thead>
+                    <tr>
+                      <th>Compra</th>
+                      <th>Fecha de pago</th>
+                      <th>Cliente</th>
+                      <th>Registrado por</th>
+                      <th>Confirmado por</th>
+                      <th>Medio de pago</th>
+                      <th>N.º operación</th>
+                      <th>Importe</th>
+                      <th>Voucher</th>
+                      <th>Detalle</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {filtradas.map(op => (
+                      <tr key={op.id_consulta}>
+                        <td>
+                          <div className="admin-history-entity">
+                            <strong>#{op.id_compra}</strong>
+                            <span>Consulta #{op.id_consulta}</span>
+                          </div>
+                        </td>
+
+                        <td>
+                          <div className="admin-history-date">
+                            <strong>
+                              {op.fecha_pago
+                                ? formatearFecha(op.fecha_pago)
+                                : 'No registrada'}
+                            </strong>
+                            <span>
+                              {op.fecha_pago
+                                ? formatearHora(op.fecha_pago)
+                                : '—'}
+                            </span>
+                          </div>
+                        </td>
+
+                        <td>
+                          <div className="admin-history-user">
+                            <strong>{nombrePersona(op.cliente)}</strong>
+                            <span>DNI {op.cliente?.dni || '—'}</span>
+                          </div>
+                        </td>
+
+                        <td>
+                          <div className="admin-history-user">
+                            <strong>
+                              {nombrePersona(op.registrado_por)}
+                            </strong>
+                            <span>
+                              {op.registrado_por
+                                ? NOMBRES_ROLES[op.registrado_por.rol.nombre]
+                                : 'Sin responsable registrado'}
+                            </span>
+                          </div>
+                        </td>
+
+                        <td>
+                          <div className="admin-history-user">
+                            <strong>
+                              {nombrePersona(op.confirmado_por)}
+                            </strong>
+                            <span>
+                              {op.confirmado_por
+                                ? NOMBRES_ROLES[op.confirmado_por.rol.nombre]
+                                : 'Sin responsable registrado'}
+                            </span>
+                          </div>
+                        </td>
+
+                        <td>
+                          <div className="admin-history-entity">
+                            <strong>
+                              {MEDIOS_PAGO[op.medio_pago || ''] || 'No registrado'}
+                            </strong>
+                            <span>{op.canal || '—'}</span>
+                          </div>
+                        </td>
+
+                        <td>{op.numero_operacion || '—'}</td>
+
+                        <td>
+                          <strong>{importeSoles(op.precio)}</strong>
+                        </td>
+
+                        <td>
+                          <span className={`admin-operation-result ${
+                            op.tiene_voucher ? 'exitoso' : 'sin-evidencia'
+                          }`}>
+                            {op.tiene_voucher ? 'Registrado' : 'Sin evidencia'}
+                          </span>
+                        </td>
+
+                        <td>
+                          <button
+                            className="admin-icon-button"
+                            aria-label={`Ver operación ${op.id_consulta}`}
+                            onClick={() => abrirDetalle(op)}
+                          >
+                            <Eye size={15} />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {!filtradas.length && (
+                <div className="admin-empty">
+                  <Receipt size={28} />
+                  <strong>No se encontraron operaciones</strong>
+                  <span>Modifica los filtros de búsqueda.</span>
+                </div>
+              )}
+
+              <div className="admin-results-count">
+                Mostrando {filtradas.length} de {operaciones.length} operaciones
+              </div>
+            </>
+          )}
         </section>
 
         <div className="admin-audit-info">
-          <ShieldCheck size={17} />
-
+          <ShieldCheck size={18} />
           <div>
-            <strong>Historial de solo lectura</strong>
+            <strong>Control financiero de solo lectura</strong>
             <span>
-              Las operaciones registradas se muestran como evidencia de
-              trazabilidad y no pueden editarse ni eliminarse desde esta
-              sección.
+              Los pagos y sus responsables se consultan desde
+              la base de datos. Los vouchers se mantienen
+              en almacenamiento privado.
             </span>
           </div>
         </div>
 
-        <div className="admin-demo-note">
-          Los registros mostrados son temporales para la demostración visual.
-          Posteriormente, esta sección consumirá mediante Flask los registros
-          de auditoría almacenados en Supabase.
-        </div>
-      </div>
-
-      {operacionSeleccionada && (
-        <div
-          className="admin-modal-backdrop"
-          onMouseDown={() => setOperacionSeleccionada(null)}
-        >
-          <div
-            className="admin-modal admin-history-modal"
-            onMouseDown={(event) => event.stopPropagation()}
-          >
-            <div className="admin-modal-heading">
-              <div>
-                <span>Detalle de operación</span>
-                <h2>{operacionSeleccionada.accion}</h2>
-                <p>
-                  Registro #{String(operacionSeleccionada.id).padStart(4, '0')}
-                </p>
-              </div>
-
-              <button onClick={() => setOperacionSeleccionada(null)}>
-                <X size={17} />
-              </button>
-            </div>
-
-            <div
-              className={`admin-operation-banner ${operacionSeleccionada.resultado.toLowerCase()}`}
+        {seleccionada && (
+          <div className="admin-modal-backdrop">
+            <section
+              className="admin-modal admin-history-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="operacion-titulo"
             >
-              {operacionSeleccionada.resultado === 'EXITOSO' ? (
-                <CheckCircle2 size={18} />
-              ) : (
-                <XCircle size={18} />
-              )}
+              <div className="admin-modal-heading">
+                <div>
+                  <span>Detalle financiero</span>
+                  <h2 id="operacion-titulo">
+                    Compra #{seleccionada.id_compra}
+                  </h2>
+                </div>
 
-              <div>
-                <strong>
-                  Operación{' '}
-                  {operacionSeleccionada.resultado === 'EXITOSO'
-                    ? 'exitosa'
-                    : 'rechazada'}
-                </strong>
-
-                <span>
-                  {operacionSeleccionada.fecha} ·{' '}
-                  {operacionSeleccionada.hora}
-                </span>
+                <button
+                  onClick={cerrarDetalle}
+                  disabled={cargandoVoucher}
+                  aria-label="Cerrar detalle"
+                >
+                  <X size={18} />
+                </button>
               </div>
-            </div>
 
-            <div className="admin-history-detail-grid">
-              <article>
-                <span>Usuario</span>
-                <strong>{operacionSeleccionada.usuario}</strong>
-              </article>
-
-              <article>
-                <span>DNI</span>
-                <strong>{operacionSeleccionada.dni}</strong>
-              </article>
-
-              <article>
-                <span>Rol</span>
-                <strong>
-                  {etiquetasRol[operacionSeleccionada.rol]}
-                </strong>
-              </article>
-
-              <article>
-                <span>Fecha y hora</span>
-                <strong>
-                  {operacionSeleccionada.fecha} ·{' '}
-                  {operacionSeleccionada.hora}
-                </strong>
-              </article>
-
-              <article>
-                <span>Entidad afectada</span>
-                <strong>{operacionSeleccionada.entidad}</strong>
-              </article>
-
-              <article>
-                <span>Referencia</span>
-                <strong>{operacionSeleccionada.referencia}</strong>
-              </article>
-            </div>
-
-            <div className="admin-operation-description">
-              <span>Descripción de la operación</span>
-              <p>{operacionSeleccionada.detalle}</p>
-            </div>
-
-            <div className="admin-audit-readonly">
-              <ShieldCheck size={16} />
-
-              <div>
-                <strong>Registro protegido</strong>
-                <span>
-                  Este historial se utiliza únicamente para consulta y
-                  trazabilidad de las operaciones del sistema.
-                </span>
+              <div className="admin-operation-banner exitoso">
+                <CheckCircle2 size={22} />
+                <div>
+                  <strong>Pago confirmado</strong>
+                  <span>{importeSoles(seleccionada.precio)}</span>
+                </div>
               </div>
-            </div>
 
-            <div className="admin-modal-actions">
-              <button
-                className="admin-primary-button"
-                onClick={() => setOperacionSeleccionada(null)}
-              >
-                Cerrar detalle
-              </button>
-            </div>
+              <div className="admin-history-detail-grid">
+                {[
+                  ['Compra', `#${seleccionada.id_compra}`],
+                  ['Consulta', `#${seleccionada.id_consulta}`],
+                  ['Cliente', nombrePersona(seleccionada.cliente)],
+                  ['DNI cliente', seleccionada.cliente?.dni || '—'],
+                  ['Fecha de compra', seleccionada.fecha_compra || '—'],
+                  ['Fecha de pago', seleccionada.fecha_pago
+                    ? `${formatearFecha(seleccionada.fecha_pago)} ${formatearHora(seleccionada.fecha_pago)}`
+                    : 'No registrada'],
+                  ['Canal', seleccionada.canal || '—'],
+                  ['Lugar de compra', seleccionada.lugar_compra || 'No registrado'],
+                  ['Medio de pago', MEDIOS_PAGO[seleccionada.medio_pago || ''] || 'No registrado'],
+                  ['Número de operación', seleccionada.numero_operacion || 'No registrado'],
+                  ['Importe', importeSoles(seleccionada.precio)],
+                  ['Estado de consulta', seleccionada.estado_consulta],
+                ].map(([campo, valor]) => (
+                  <article key={campo}>
+                    <span>{campo}</span>
+                    <strong>{valor}</strong>
+                  </article>
+                ))}
+              </div>
+
+              <div className="admin-payment-responsibles">
+                <article>
+                  <span>Trabajador que registró la compra</span>
+                  <strong>
+                    {nombrePersona(seleccionada.registrado_por)}
+                  </strong>
+                  <small>
+                    DNI: {seleccionada.registrado_por?.dni || '—'}
+                  </small>
+                  <small>
+                    {seleccionada.registrado_por
+                      ? NOMBRES_ROLES[seleccionada.registrado_por.rol.nombre]
+                      : 'No registrado'}
+                  </small>
+                </article>
+
+                <article>
+                  <span>Trabajador que confirmó el pago</span>
+                  <strong>
+                    {nombrePersona(seleccionada.confirmado_por)}
+                  </strong>
+                  <small>
+                    DNI: {seleccionada.confirmado_por?.dni || '—'}
+                  </small>
+                  <small>
+                    {seleccionada.confirmado_por
+                      ? NOMBRES_ROLES[seleccionada.confirmado_por.rol.nombre]
+                      : 'No registrado'}
+                  </small>
+                </article>
+              </div>
+
+              <div className="admin-voucher-panel">
+                <h3>Evidencia del pago</h3>
+
+                {seleccionada.tiene_voucher ? (
+                  <>
+                    <button
+                      className="admin-secondary-button"
+                      disabled={cargandoVoucher}
+                      onClick={consultarVoucher}
+                    >
+                      <Image size={16} />
+                      {cargandoVoucher
+                        ? 'Obteniendo evidencia...'
+                        : voucherUrl ? 'Actualizar acceso' : 'Visualizar voucher'}
+                    </button>
+
+                    {errorVoucher && (
+                      <p role="alert">{errorVoucher}</p>
+                    )}
+
+                    {voucherUrl && (
+                      <img
+                        className="admin-voucher-image"
+                        src={voucherUrl}
+                        alt={`Voucher de la consulta ${seleccionada.id_consulta}`}
+                        referrerPolicy="no-referrer"
+                        onError={() => {
+                          setVoucherUrl('')
+                          setErrorVoucher(
+                            'No se pudo cargar la imagen. Solicita un nuevo acceso.'
+                          )
+                        }}
+                      />
+                    )}
+                  </>
+                ) : (
+                  <p>
+                    Esta operación no tiene una fotografía
+                    de voucher registrada.
+                  </p>
+                )}
+              </div>
+
+              <div className="admin-modal-actions">
+                <button
+                  className="admin-primary-button"
+                  disabled={cargandoVoucher}
+                  onClick={cerrarDetalle}
+                >
+                  Cerrar detalle
+                </button>
+              </div>
+            </section>
           </div>
-        </div>
-      )}
+        )}
+
+      </div>
     </AdministradorLayout>
   )
 }

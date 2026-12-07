@@ -1109,3 +1109,139 @@
 .admin-edit-panel {
   min-width: 0;
 }
+
+/* HISTORIAL FINANCIERO */
+
+.admin-payment-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.admin-payment-filters label {
+  flex: 1 1 135px;
+  display: grid;
+  gap: 6px;
+  color: #6c5d74;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.admin-payment-filters input,
+.admin-payment-filters select {
+  width: 100%;
+  min-height: 36px;
+  box-sizing: border-box;
+  padding: 9px;
+  border: 1px solid #e2d9e7;
+  border-radius: 8px;
+  background: #fff;
+  color: #4c3e54;
+  font-family: inherit;
+  font-size: 11px;
+}
+
+.admin-payment-filters input:focus,
+.admin-payment-filters select:focus {
+  outline: 2px solid #7438b6;
+  outline-offset: 2px;
+}
+
+.admin-operation-result.sin-evidencia {
+  background: #f3eff6;
+  color: #776a7f;
+}
+
+.admin-payment-responsibles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 15px 0;
+}
+
+.admin-payment-responsibles article {
+  display: grid;
+  gap: 6px;
+  padding: 14px;
+  border: 1px solid #e5d8f0;
+  border-radius: 10px;
+  background: #f8f3fc;
+  overflow-wrap: anywhere;
+}
+
+.admin-payment-responsibles span {
+  font-size: 10px;
+  color: #7438b6;
+  font-weight: 700;
+}
+
+.admin-payment-responsibles strong {
+  font-size: 12px;
+  color: #4c3e54;
+}
+
+.admin-payment-responsibles small {
+  font-size: 10px;
+  color: #776a7f;
+}
+
+.admin-voucher-panel {
+  padding: 15px;
+  margin-top: 15px;
+  border: 1px solid #e9e1ed;
+  border-radius: 10px;
+}
+
+.admin-voucher-panel h3 {
+  margin: 0 0 12px;
+  color: #4c3e54;
+  font-size: 13px;
+}
+
+.admin-voucher-panel p {
+  color: #776a7f;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.admin-voucher-image {
+  display: block;
+  width: 100%;
+  max-height: 480px;
+  object-fit: contain;
+  margin-top: 15px;
+  border: 1px solid #e9e1ed;
+  border-radius: 8px;
+  background: #faf8fb;
+}
+
+.admin-history-modal {
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.admin-history-table th,
+.admin-history-table td {
+  white-space: nowrap;
+}
+
+.admin-history-table {
+  min-width: 1050px;
+}
+
+@media (max-width: 650px) {
+  .admin-payment-responsibles {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-payment-filters {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .admin-payment-filters label {
+    flex: initial;
+  }
+}
