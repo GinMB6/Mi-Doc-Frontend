@@ -1,3 +1,4 @@
+import DialogoModal from '../../../ui/DialogoModal'
 import { useEffect, useState } from 'react'
 import {
   History, Search, Eye, X, Wallet,
@@ -48,11 +49,14 @@ function AdministradorHistorialPage() {
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
 
-  useEffect(() => {
-    let vigente = true
-
+  function recargar() {
     setCargando(true)
     setError('')
+    setRevision(actual => actual + 1)
+  }
+
+  useEffect(() => {
+    let vigente = true
 
     historialService.listarPagos()
       .then(datos => {
@@ -410,7 +414,7 @@ function AdministradorHistorialPage() {
               <p>{error}</p>
               <button
                 className="admin-secondary-button"
-                onClick={() => setRevision(actual => actual + 1)}
+                onClick={() => recargar()}
               >
                 Intentar nuevamente
               </button>
@@ -560,13 +564,12 @@ function AdministradorHistorialPage() {
         </div>
 
         {seleccionada && (
-          <div className="admin-modal-backdrop">
-            <section
-              className="admin-modal admin-history-modal"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="operacion-titulo"
-            >
+          <DialogoModal
+            className="admin-modal admin-history-modal"
+            tituloId="operacion-titulo"
+            alCerrar={cerrarDetalle}
+            ocupado={cargandoVoucher}
+          >
               <div className="admin-modal-heading">
                 <div>
                   <span>Detalle financiero</span>
@@ -700,8 +703,7 @@ function AdministradorHistorialPage() {
                   Cerrar detalle
                 </button>
               </div>
-            </section>
-          </div>
+          </DialogoModal>
         )}
 
       </div>

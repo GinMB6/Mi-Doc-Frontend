@@ -1,3 +1,5 @@
+import { useHoraActual } from '../../../ui/useHoraActual'
+import DialogoModal from '../../../ui/DialogoModal'
 import { useEffect, useState } from 'react'
 import {
   CalendarDays, Clock3, Eye, MapPin, Search,
@@ -47,6 +49,7 @@ function nombreDoctor(cita: CitaRecepcion) {
 }
 
 function RecepcionCitasPage() {
+  const horaActual = useHoraActual()
   const [params] = useSearchParams()
 
   const [citas, setCitas] = useState<CitaRecepcion[]>([])
@@ -85,6 +88,29 @@ function RecepcionCitasPage() {
   const [errorModal, setErrorModal] = useState('')
   const [mensaje, setMensaje] = useState('')
 
+  function prepararCarga() {
+    setCargando(true)
+    setError('')
+    setCitas([])
+  }
+
+  function recargar() {
+    prepararCarga()
+    setRevision(actual => actual + 1)
+  }
+
+  function cambiarFechaAgenda(nuevaFecha: string) {
+    if (!nuevaFecha || nuevaFecha === fechaAgenda) return
+    prepararCarga()
+    setFechaAgenda(nuevaFecha)
+  }
+
+  function cambiarFiltroSede(nuevaSede: number) {
+    if (nuevaSede === filtroSede) return
+    prepararCarga()
+    setFiltroSede(nuevaSede)
+  }
+
   useEffect(() => {
     let vigente = true
 
@@ -101,10 +127,6 @@ function RecepcionCitasPage() {
 
   useEffect(() => {
     let vigente = true
-
-    setCargando(true)
-    setError('')
-    setCitas([])
 
     recepcionService.listarCitas(fechaAgenda, filtroSede)
       .then(datos => {
@@ -149,9 +171,9 @@ function RecepcionCitasPage() {
     c => c.id_consulta === idConsulta
   )
 
-  const gestionable = (cita: CitaRecepcion) =>
+  const gestionable = (cita: CitaRecepcion, instante = horaActual) =>
     cita.estado === 'AGENDADA' &&
-    new Date(cita.fecha_inicio).getTime() > Date.now()
+    new Date(cita.fecha_inicio).getTime() > instante
 
   function limpiarHorarios() {
     setDoctores([])
@@ -219,7 +241,7 @@ function RecepcionCitasPage() {
   }
 
   async function abrirCambio(cita: CitaRecepcion, accion: Modo) {
-    if (!gestionable(cita) || procesando) return
+    if (!gestionable(cita, Date.now()) || procesando) return
 
     setDetalle(cita)
     setCliente(null)
@@ -309,7 +331,7 @@ function RecepcionCitasPage() {
       return
     }
 
-    if (modo !== 'agendar' && (!detalle || !gestionable(detalle))) {
+    if (modo !== 'agendar' && (!detalle || !gestionable(detalle, Date.now()))) {
       setErrorModal('La cita ya no puede modificarse.')
       return
     }
@@ -370,7 +392,7 @@ function RecepcionCitasPage() {
 
       setFiltroEstado('TODOS')
       setBusqueda('')
-      setRevision(actual => actual + 1)
+      recargar()
       setModo(null)
       setDetalle(null)
       setCliente(null)
@@ -432,11 +454,11 @@ function RecepcionCitasPage() {
               <input type="date" aria-label="Fecha de agenda"
                 value={fechaAgenda}
                 onChange={e => {
-                  if (e.target.value) setFechaAgenda(e.target.value)
+                  cambiarFechaAgenda(e.target.value)
                 }} />
 
               <select aria-label="Sede" value={filtroSede}
-                onChange={e => setFiltroSede(Number(e.target.value))}>
+                onChange={e => cambiarFiltroSede(Number(e.target.value))}>
                 <option value={0}>Todas las sedes</option>
                 {sedes.map(s => (
                   <option key={s.id_sede} value={s.id_sede}>{s.nombre}</option>
@@ -539,9 +561,11 @@ function RecepcionCitasPage() {
         </section>
 
         {detalle && !modo && (
-          <div className="recepcion-modal-backdrop">
-            <section className="recepcion-modal" role="dialog"
-              aria-modal="true" aria-labelledby="detalle-cita">
+          <DialogoModal
+            className="recepcion-modal"
+            tituloId="detalle-cita"
+            alCerrar={cerrarModal}
+          >
 
               <div className="recepcion-modal-heading">
                 <div>
@@ -607,14 +631,16 @@ function RecepcionCitasPage() {
                   </div>
                 </>
               )}
-            </section>
-          </div>
+          </DialogoModal>
         )}
 
         {modo && (
-          <div className="recepcion-modal-backdrop">
-            <section className="recepcion-modal large" role="dialog"
-              aria-modal="true" aria-labelledby="operacion-cita">
+          <DialogoModal
+            className="recepcion-modal large"
+            tituloId="operacion-cita"
+            alCerrar={cerrarModal}
+            ocupado={procesando}
+          >
 
               <div className="recepcion-modal-heading">
                 <div>
@@ -874,8 +900,7 @@ function RecepcionCitasPage() {
                     : 'Confirmar cita'}
                 </button>
               </div>
-            </section>
-          </div>
+          </DialogoModal>
         )}
 
       </div>

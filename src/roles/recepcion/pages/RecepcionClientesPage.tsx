@@ -1,3 +1,4 @@
+import DialogoModal from '../../../ui/DialogoModal'
 import { useState } from 'react'
 
 import {
@@ -66,6 +67,14 @@ function RecepcionClientesPage() {
 
   const [procesandoPago, setProcesandoPago] =
     useState(false)
+
+  function cerrarDetalle() {
+    if (procesandoPago) return
+    setMostrarDetalle(false)
+    setIdPago(null)
+    setError('')
+    setMensaje('')
+  }
 
   async function buscarCliente() {
     if (cargando || procesandoPago) return
@@ -403,14 +412,12 @@ function RecepcionClientesPage() {
         {mostrarDetalle &&
           resultado &&
           usuario && (
-            <div className="recepcion-modal-backdrop">
-
-              <section
-                className="recepcion-modal large"
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="recepcion-cliente-titulo"
-              >
+            <DialogoModal
+              className="recepcion-modal large"
+              tituloId="recepcion-cliente-titulo"
+              alCerrar={cerrarDetalle}
+              ocupado={procesandoPago}
+            >
 
                 <div className="recepcion-modal-heading">
                   <div>
@@ -428,12 +435,7 @@ function RecepcionClientesPage() {
                   <button
                     type="button"
                     disabled={procesandoPago}
-                    onClick={() => {
-                      setMostrarDetalle(false)
-                      setIdPago(null)
-                      setError('')
-                      setMensaje('')
-                    }}
+                    onClick={cerrarDetalle}
                     aria-label="Cerrar"
                   >
                     <X size={19} />
@@ -891,8 +893,7 @@ function RecepcionClientesPage() {
                   )}
                 </div>
 
-              </section>
-            </div>
+            </DialogoModal>
           )}
 
       </div>
