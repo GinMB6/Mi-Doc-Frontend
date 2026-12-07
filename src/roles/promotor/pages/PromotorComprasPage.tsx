@@ -6,9 +6,21 @@ import {
   Search,
   ShoppingBag,
 } from 'lucide-react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import {
+  useNavigate,
+  useSearchParams,
+} from 'react-router-dom'
 
 import PromotorLayout from '../components/PromotorLayout'
+
+import {
+  promotorService,
+} from '../../../services/promotorService'
+
+import type {
+  ResultadoCliente,
+} from '../../../services/promotorService'
+
 import '../styles/PromotorPages.css'
 
 type EstadoPago = 'PAGADA' | 'PENDIENTE'
@@ -17,36 +29,146 @@ function PromotorComprasPage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
 
-  const [dni, setDni] = useState(searchParams.get('dni') ?? '')
-  const [clienteEncontrado, setClienteEncontrado] = useState(
-    Boolean(searchParams.get('dni')),
+  const [dni, setDni] = useState(
+    searchParams.get('dni') ?? ''
   )
+
+  const [cliente, setCliente] =
+    useState<ResultadoCliente | null>(null)
+
+  const [precio, setPrecio] = useState(38)
 
   const [estadoPago, setEstadoPago] =
     useState<EstadoPago>('PAGADA')
 
-  const [registrado, setRegistrado] = useState(false)
+  const [numeroOperacion, setNumeroOperacion] =
+    useState('')
 
-  const buscarCliente = () => {
-    if (!dni.trim()) return
+  const [voucher, setVoucher] =
+    useState<File | null>(null)
 
-    // DEMO VISUAL. Flask realizará la búsqueda real.
-    setClienteEncontrado(true)
+  const [idConsulta, setIdConsulta] =
+    useState<number | null>(null)
+
+  const [registrado, setRegistrado] =
+    useState(false)
+
+  const [cargando, setCargando] =
+    useState(false)
+
+  const [error, setError] = useState('')
+
+  const [pagoReal, setPagoReal] =
+    useState<EstadoPago>('PENDIENTE')
+
+  const buscarCliente = async () => {
+    setError('')
+    setCliente(null)
+
+    if (!/^\d{8}$/.test(dni)) {
+      setError('Ingresa un DNI válido de 8 dígitos.')
+      return
+    }
+
+    setCargando(true)
+
+    try {
+      const resultado =
+        await promotorService.buscarCliente(dni)
+
+      setCliente(resultado)
+    } catch (e) {
+      setError(
+        e instanceof Error
+          ? e.message
+          : 'No se pudo buscar al cliente.'
+      )
+    } finally {
+      setCargando(false)
+    }
   }
 
-  const registrarCompra = () => {
-    /*
-     * DEMO VISUAL TEMPORAL.
-     *
-     * Backend:
-     * - validar cliente
-     * - validar adquisición
-     * - crear compra
-     * - crear consulta asociada
-     * - registrar estado de pago
-     * - evitar duplicidad
-     */
-    setRegistrado(true)
+  const registrarCompra = async () => {
+    if (!cliente || cargando) return
+
+    setError('')
+
+    if (estadoPago === 'PAGADA') {
+      if (!/^[a-zA-Z0-9-]{1,50}$/.test(
+        numeroOperacion.trim()
+      )) {
+        setError('Ingresa un número de operación válido.')
+        return
+      }
+
+      if (!voucher) {
+        setError('Debes adjuntar la fotografía del voucher.')
+        return
+      }
+
+      if (voucher.size > 5 * 1024 * 1024) {
+        setError('El voucher no debe superar los 5 MB.')
+        return
+      }
+    }
+
+    setCargando(true)
+
+    try {
+      let consultaActual = idConsulta
+
+      if (!consultaActual) {
+        const compra =
+          await promotorService.registrarCompra(
+            cliente.cliente.id_cliente,
+            precio
+          )
+
+        if (!compra.id_consulta) {
+          throw new Error(
+            'No se recibió el identificador de la consulta.'
+          )
+        }
+
+        consultaActual = compra.id_consulta
+
+        setIdConsulta(consultaActual)
+        setPagoReal('PENDIENTE')
+      }
+
+      if (estadoPago === 'PAGADA' && voucher) {
+        await promotorService.confirmarPago(
+          consultaActual,
+          numeroOperacion,
+          voucher
+        )
+
+        setPagoReal('PAGADA')
+      }
+
+      setRegistrado(true)
+    } catch (e) {
+      setError(
+        e instanceof Error
+          ? e.message
+          : 'No se pudo completar la compra.'
+      )
+    } finally {
+      setCargando(false)
+    }
+  }
+
+  const reiniciar = () => {
+    setRegistrado(false)
+    setCliente(null)
+    setDni('')
+    setPrecio(38)
+    setEstadoPago('PAGADA')
+    setNumeroOperacion('')
+    setVoucher(null)
+    setIdConsulta(null)
+    setPagoReal('PENDIENTE')
+    setError('')
   }
 
   if (registrado) {
@@ -59,25 +181,27 @@ function PromotorComprasPage() {
             </div>
 
             <span>Registro completado</span>
+
             <h1>Consulta registrada correctamente</h1>
 
             <p>
-              La consulta fue asociada al cliente con estado de pago{' '}
+              Consulta N.º {idConsulta}
+            </p>
+
+            <p>
+              Estado de pago:{' '}
               <strong>
-                {estadoPago === 'PAGADA' ? 'Pagada' : 'Pendiente'}
+                {pagoReal === 'PAGADA'
+                  ? 'Pagada'
+                  : 'Pendiente'}
               </strong>
-              .
             </p>
 
             <div className="promotor-success-actions">
               <button
                 type="button"
                 className="promotor-secondary-button"
-                onClick={() => {
-                  setRegistrado(false)
-                  setClienteEncontrado(false)
-                  setDni('')
-                }}
+                onClick={reiniciar}
               >
                 Registrar otra compra
               </button>
@@ -87,7 +211,7 @@ function PromotorComprasPage() {
                 className="promotor-primary-button"
                 onClick={() =>
                   navigate(
-                    `/promotor/agendamiento?dni=${dni}&consulta=demo`,
+                    `/promotor/agendamiento?dni=${dni}&consulta=${idConsulta}`
                   )
                 }
               >
@@ -97,8 +221,8 @@ function PromotorComprasPage() {
             </div>
 
             <small>
-              Si el cliente no desea agendar ahora, podrá hacerlo
-              posteriormente desde su perfil.
+              El cliente podrá agendar posteriormente
+              desde su perfil.
             </small>
           </section>
         </div>
@@ -109,13 +233,14 @@ function PromotorComprasPage() {
   return (
     <PromotorLayout>
       <div className="promotor-page">
+
         <section className="promotor-heading">
           <div>
             <span>Adquisición de consulta</span>
             <h1>Registrar compra</h1>
             <p>
-              Registra una consulta adquirida y asóciala al cliente
-              correspondiente.
+              Registra una consulta adquirida y asóciala
+              al cliente correspondiente.
             </p>
           </div>
 
@@ -123,6 +248,23 @@ function PromotorComprasPage() {
             <ShoppingBag size={25} />
           </div>
         </section>
+
+        {error && (
+          <section
+            className="promotor-section-card"
+            role="alert"
+          >
+            <strong>{error}</strong>
+
+            {idConsulta && (
+              <p>
+                La consulta N.º {idConsulta} ya fue
+                registrada. Puedes reintentar la
+                confirmación del pago sin crear otra compra.
+              </p>
+            )}
+          </section>
+        )}
 
         <section className="promotor-section-card">
           <div className="promotor-section-heading">
@@ -136,25 +278,41 @@ function PromotorComprasPage() {
               inputMode="numeric"
               maxLength={8}
               placeholder="DNI del cliente"
+              aria-label="DNI del cliente"
               value={dni}
+              disabled={cargando || idConsulta !== null}
               onChange={(event) => {
-                setDni(event.target.value.replace(/\D/g, ''))
-                setClienteEncontrado(false)
+                setDni(
+                  event.target.value.replace(/\D/g, '')
+                )
+                setCliente(null)
+                setError('')
               }}
             />
 
-            <button type="button" onClick={buscarCliente}>
+            <button
+              type="button"
+              disabled={cargando || idConsulta !== null}
+              onClick={buscarCliente}
+            >
               <Search size={17} />
-              Buscar cliente
+              {cargando && !cliente
+                ? 'Buscando...'
+                : 'Buscar cliente'}
             </button>
           </div>
 
-          {clienteEncontrado && (
+          {cliente && (
             <div className="promotor-client-found">
               <div>
                 <span>Cliente encontrado</span>
-                <strong>María Fernanda López García</strong>
-                <p>DNI {dni}</p>
+
+                <strong>
+                  {cliente.cliente.usuario.nombres}{' '}
+                  {cliente.cliente.usuario.apellidos}
+                </strong>
+
+                <p>DNI {cliente.cliente.usuario.dni}</p>
               </div>
 
               <CheckCircle2 size={22} />
@@ -162,7 +320,7 @@ function PromotorComprasPage() {
           )}
         </section>
 
-        {clienteEncontrado && (
+        {cliente && (
           <>
             <section className="promotor-section-card">
               <div className="promotor-section-heading">
@@ -173,34 +331,47 @@ function PromotorComprasPage() {
               <div className="promotor-form-grid">
                 <label>
                   Canal de adquisición
-                  <select defaultValue="BCP">
-                    <option value="BCP">BCP</option>
-                    <option value="CLINICA">Clínica</option>
-                    <option value="WEB">Web</option>
+                  <input value="BCP" readOnly />
+                </label>
+
+                <label>
+                  Precio de la consulta
+
+                  <select
+                    value={precio}
+                    disabled={
+                      cargando || idConsulta !== null
+                    }
+                    onChange={(event) =>
+                      setPrecio(Number(event.target.value))
+                    }
+                  >
+                    <option value={38}>
+                      Consulta general — S/ 38.00
+                    </option>
+
+                    <option value={30}>
+                      Nutrición — S/ 30.00
+                    </option>
+
+                    <option value={65}>
+                      Psiquiatría — S/ 65.00
+                    </option>
                   </select>
                 </label>
 
                 <label>
-                  Lugar / referencia
-                  <input
-                    type="text"
-                    placeholder="Agencia o punto de atención"
-                  />
-                </label>
-
-                <label>
-                  Precio
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    placeholder="S/ 0.00"
-                  />
-                </label>
-
-                <label>
                   Fecha de adquisición
-                  <input type="date" />
+
+                  <input
+                    value={
+                      new Date().toLocaleDateString(
+                        'es-PE',
+                        { timeZone: 'America/Lima' }
+                      )
+                    }
+                    readOnly
+                  />
                 </label>
               </div>
             </section>
@@ -214,8 +385,12 @@ function PromotorComprasPage() {
               <div className="promotor-payment-options">
                 <button
                   type="button"
+                  disabled={cargando}
+                  aria-pressed={estadoPago === 'PAGADA'}
                   className={
-                    estadoPago === 'PAGADA' ? 'selected paid' : ''
+                    estadoPago === 'PAGADA'
+                      ? 'selected paid'
+                      : ''
                   }
                   onClick={() => setEstadoPago('PAGADA')}
                 >
@@ -224,35 +399,81 @@ function PromotorComprasPage() {
                   <div>
                     <strong>Pagada</strong>
                     <span>
-                      La adquisición ya cuenta con pago registrado.
+                      Pago realizado mediante POS BCP.
                     </span>
                   </div>
                 </button>
 
                 <button
                   type="button"
+                  disabled={cargando}
+                  aria-pressed={
+                    estadoPago === 'PENDIENTE'
+                  }
                   className={
                     estadoPago === 'PENDIENTE'
                       ? 'selected pending'
                       : ''
                   }
-                  onClick={() => setEstadoPago('PENDIENTE')}
+                  onClick={() =>
+                    setEstadoPago('PENDIENTE')
+                  }
                 >
                   <CreditCard size={21} />
 
                   <div>
                     <strong>Pendiente</strong>
                     <span>
-                      El pago aún se encuentra pendiente.
+                      El cliente todavía no realizó el pago.
                     </span>
                   </div>
                 </button>
               </div>
 
+              {estadoPago === 'PAGADA' && (
+                <div className="promotor-form-grid">
+                  <label>
+                    Número de operación *
+
+                    <input
+                      type="text"
+                      maxLength={50}
+                      value={numeroOperacion}
+                      disabled={cargando}
+                      placeholder="Número del voucher POS"
+                      onChange={(event) =>
+                        setNumeroOperacion(
+                          event.target.value
+                        )
+                      }
+                    />
+                  </label>
+
+                  <label>
+                    Fotografía del voucher *
+
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      disabled={cargando}
+                      onChange={(event) =>
+                        setVoucher(
+                          event.target.files?.[0] ?? null
+                        )
+                      }
+                    />
+
+                    <small>
+                      JPG, PNG o WEBP. Máximo 5 MB.
+                    </small>
+                  </label>
+                </div>
+              )}
+
               <div className="promotor-purchase-note">
-                La compra puede registrarse sin especialidad ni cita.
-                El cliente podrá decidir posteriormente cuándo y con
-                qué especialidad desea agendar.
+                La consulta tendrá una vigencia de un mes
+                desde su adquisición. El cliente podrá
+                agendar posteriormente.
               </div>
             </section>
 
@@ -260,10 +481,16 @@ function PromotorComprasPage() {
               <button
                 type="button"
                 className="promotor-primary-button large"
+                disabled={cargando}
                 onClick={registrarCompra}
               >
                 <ShoppingBag size={17} />
-                Registrar consulta adquirida
+
+                {cargando
+                  ? 'Procesando...'
+                  : idConsulta
+                    ? 'Completar registro'
+                    : 'Registrar consulta adquirida'}
               </button>
             </div>
           </>
