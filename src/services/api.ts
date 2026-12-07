@@ -180,16 +180,71 @@ function tokenPorExpirar(
   }
 }
 
+// Instrumentación de rendimiento (solo desarrollo).
+function registrarTiempo(
+  operacion: string,
+  inicio: number,
+  detalle: Record<string, string | number> = {}
+): void {
+  if (!import.meta.env.DEV) return
+
+  console.info(`[MiDoc rendimiento] ${operacion}`, {
+    ...detalle,
+    ms: Number((performance.now() - inicio).toFixed(2)),
+  })
+}
+
+async function medirOperacion<T>(
+  nombre: string,
+  ejecutar: () => Promise<T>
+): Promise<T> {
+  const inicio = performance.now()
+  try {
+    return await ejecutar()
+  } finally {
+    registrarTiempo(nombre, inicio)
+  }
+}
+
+function rutaSegura(ruta: string): string {
+  // Solo conservar segmentos estáticos conocidos.
+  const permitidos = new Set([
+    'api', 'auth', 'admin', 'cliente', 'promotor', 'recepcion',
+    'doctor', 'cuentas', 'dashboard', 'usuarios', 'doctores',
+    'horarios', 'especialidades', 'sedes', 'citas', 'consultas',
+    'compras', 'clientes', 'personal', 'historial', 'pagos',
+    'login', 'logout', 'refresh', 'perfil', 'disponibilidad',
+    'registro', 'recuperar', 'health', 'voucher',
+  ])
+  return ruta.split('?')[0].split('#')[0].split('/')
+    .map(segmento => !segmento || permitidos.has(segmento)
+      ? segmento : ':parametro').join('/')
+}
+
 async function ejecutarFetch(
   ruta: string,
   configuracion: RequestInit
 ): Promise<Response> {
+  const inicio = performance.now()
+  const detalle = {
+    metodo: configuracion.method ?? 'GET',
+    ruta: rutaSegura(ruta),
+  }
   try {
-    return await fetch(
+    const respuesta = await fetch(
       `${API_URL}${ruta}`,
       configuracion
     )
+    const timing = respuesta.headers.get('Server-Timing') ?? ''
+    const total = /(?:^|,)\s*total;dur=(\d+(?:\.\d+)?)/.exec(timing)
+    registrarTiempo('HTTP', inicio, {
+      ...detalle,
+      estado: respuesta.status,
+      backendMs: total ? Number(total[1]) : 'no disponible',
+    })
+    return respuesta
   } catch (error) {
+    registrarTiempo('HTTP fallido', inicio, detalle)
     if (
       error instanceof Error &&
       error.name === 'AbortError'
@@ -224,7 +279,7 @@ export async function renovarSesion():
 
   const versionInicial = versionSesion
 
-  const tarea = (async (): Promise<SesionMiDoc> => {
+  const tarea = medirOperacion("Renovación", async (): Promise<SesionMiDoc> => {
     const respuesta = await ejecutarFetch(
       '/api/auth/refresh',
       {
@@ -240,9 +295,10 @@ export async function renovarSesion():
       }
     )
 
-    const datos: unknown = await respuesta
-      .json()
-      .catch(() => null)
+    const datos: unknown = await medirOperacion(
+      "JSON refresh",
+      () => respuesta.json().catch(() => null)
+    )
 
     if (versionSesion !== versionInicial) {
       throw new ApiError(
@@ -287,7 +343,7 @@ export async function renovarSesion():
     guardarSesion(datos)
 
     return datos
-  })()
+  })
 
   renovacionPendiente = tarea
 
@@ -307,6 +363,16 @@ interface OpcionesApi extends RequestInit {
 export async function api<T>(
   ruta: string,
   opciones: OpcionesApi = {}
+): Promise<T> {
+  return medirOperacion(
+    `TOTAL ${opciones.method ?? 'GET'} ${rutaSegura(ruta)}`,
+    () => ejecutarApi<T>(ruta, opciones)
+  )
+}
+
+async function ejecutarApi<T>(
+  ruta: string,
+  opciones: OpcionesApi
 ): Promise<T> {
   const {
     autenticado = true,
@@ -428,9 +494,10 @@ export async function api<T>(
     }
   }
 
-  const datos = await respuesta
-    .json()
-    .catch(() => null)
+  const datos = await medirOperacion(
+    `JSON ${rutaSegura(ruta)}`,
+    () => respuesta.json().catch(() => null)
+  )
 
   if (!respuesta.ok) {
     const mensaje =
