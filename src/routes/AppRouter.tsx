@@ -7,11 +7,12 @@ import {
 
 import type { ReactNode } from 'react'
 
-import {
-  obtenerSesion,
-} from '../services/api'
-
+import { obtenerSesion } from '../services/api'
 import type { Rol } from '../services/api'
+
+import {
+  obtenerPerfilActivo,
+} from '../services/perfilService'
 
 import LoginPage from '../auth/pages/LoginPage'
 import RegistroPage from '../auth/pages/RegistroPage'
@@ -60,22 +61,9 @@ function RutaProtegida({
     return <Navigate to="/login" replace />
   }
 
-  const nombresPerfiles: Record<Rol, string> = {
-    ADMINISTRADOR: 'Administrador',
-    DOCTOR: 'Doctor',
-    RECEPCION: 'Recepción',
-    PROMOTOR_BCP: 'Promotor BCP',
-    CLIENTE: 'Cliente',
-  }
+  const perfilActivo = obtenerPerfilActivo()
 
-  const perfilActivo = sessionStorage.getItem(
-    'midoc_perfil_activo'
-  )
-
-  if (
-    perfilActivo !== nombresPerfiles[perfil] &&
-    perfilActivo !== perfil
-  ) {
+  if (perfilActivo !== perfil) {
     return <Navigate to="/login" replace />
   }
 
@@ -96,6 +84,7 @@ function proteger(
 function AppRouter() {
   return (
     <BrowserRouter>
+
       <Routes>
 
         {/* INICIO */}
@@ -297,6 +286,7 @@ function AppRouter() {
         />
 
       </Routes>
+
     </BrowserRouter>
   )
 }

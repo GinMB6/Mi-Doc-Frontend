@@ -1,7 +1,8 @@
-
 import { useState } from 'react'
 import type { FormEvent } from 'react'
+
 import { useNavigate } from 'react-router-dom'
+
 import {
   ArrowRight,
   CalendarDays,
@@ -14,68 +15,47 @@ import {
   UserRound,
 } from 'lucide-react'
 
+import {
+  iniciarSesion,
+  cerrarSesionMiDoc,
+} from '../../services/authService'
+
+import {
+  obtenerSesion,
+  cerrarSesion,
+} from '../../services/api'
+
+import type { Rol } from '../../services/api'
+
+import {
+  nombresPerfiles,
+  obtenerPerfilesDisponibles,
+  seleccionarPerfil,
+} from '../../services/perfilService'
+
 import '../styles/LoginPage.css'
-
-type Rol =
-  | 'ADMINISTRADOR'
-  | 'DOCTOR'
-  | 'RECEPCION'
-  | 'PROMOTOR_BCP'
-  | 'CLIENTE'
-
-type Perfil =
-  | 'Administrador'
-  | 'Doctor'
-  | 'Recepción'
-  | 'Promotor BCP'
-  | 'Cliente'
-
-interface RespuestaLogin {
-  mensaje: string
-  accessToken: string
-  refreshToken: string
-  usuario: {
-    idUsuario: number
-    dni: string
-    nombres: string
-    apellidos: string
-    rol: Rol
-    perfiles: Rol[]
-  }
-}
-
-const nombresPerfiles: Record<Rol, Perfil> = {
-  ADMINISTRADOR: 'Administrador',
-  DOCTOR: 'Doctor',
-  RECEPCION: 'Recepción',
-  PROMOTOR_BCP: 'Promotor BCP',
-  CLIENTE: 'Cliente',
-}
-
-const rutasPorPerfil: Record<Perfil, string> = {
-  Administrador: '/administrador/inicio',
-  Doctor: '/doctor/inicio',
-  Recepción: '/recepcion/inicio',
-  'Promotor BCP': '/promotor/inicio',
-  Cliente: '/cliente/inicio',
-}
-
-const API_URL =
-  import.meta.env.VITE_API_URL ?? 'http://localhost:5000'
 
 function LoginPage() {
   const navigate = useNavigate()
 
-  const [dni, setDni] = useState('')
+  const [dni, setDni] = useState(
+    () => obtenerSesion()?.usuario.dni ?? ''
+  )
+
   const [contrasena, setContrasena] = useState('')
+
   const [mostrarContrasena, setMostrarContrasena] =
     useState(false)
 
   const [rolDetectado, setRolDetectado] =
-    useState<Rol | null>(null)
+    useState<Rol | null>(
+      () => obtenerSesion()?.usuario.rol ?? null
+    )
 
   const [perfilesDisponibles, setPerfilesDisponibles] =
-    useState<Perfil[]>([])
+    useState<Rol[]>(
+      obtenerPerfilesDisponibles
+    )
 
   const [cargando, setCargando] = useState(false)
   const [error, setError] = useState('')
@@ -85,12 +65,14 @@ function LoginPage() {
   ) => {
     event.preventDefault()
 
+    if (cargando || rolDetectado) return
+
     setError('')
-    setRolDetectado(null)
-    setPerfilesDisponibles([])
 
     if (!/^\d{8}$/.test(dni)) {
-      setError('Ingresa un DNI válido de 8 dígitos.')
+      setError(
+        'Ingresa un DNI válido de 8 dígitos.'
+      )
       return
     }
 
@@ -102,60 +84,13 @@ function LoginPage() {
     setCargando(true)
 
     try {
-      const respuesta = await fetch(
-        `${API_URL}/api/auth/login`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            dni,
-            password: contrasena,
-          }),
-        }
+      const datos = await iniciarSesion(
+        dni,
+        contrasena
       )
 
-      const resultado = await respuesta.json()
-
-      if (!respuesta.ok) {
-        throw new Error(
-          resultado.error ||
-          'No se pudo iniciar sesión.'
-        )
-      }
-
-      const datos = resultado as RespuestaLogin
-
-      if (
-        !datos.accessToken ||
-        !datos.usuario ||
-        !Array.isArray(datos.usuario.perfiles)
-      ) {
-        throw new Error(
-          'La respuesta del servidor está incompleta.'
-        )
-      }
-
-      // Sesión temporal en esta pestaña.
-      // No guardamos la contraseña.
-      sessionStorage.setItem(
-        'midoc_auth',
-        JSON.stringify({
-          accessToken: datos.accessToken,
-          refreshToken: datos.refreshToken,
-          usuario: datos.usuario,
-        })
-      )
-
-      setContrasena('')
-      setRolDetectado(datos.usuario.rol)
-
-      const perfiles = datos.usuario.perfiles
-        .map((rol) => nombresPerfiles[rol])
-        .filter((perfil): perfil is Perfil =>
-          Boolean(perfil)
-        )
+      const perfiles =
+        obtenerPerfilesDisponibles()
 
       if (perfiles.length === 0) {
         throw new Error(
@@ -163,48 +98,69 @@ function LoginPage() {
         )
       }
 
+      setContrasena('')
+      setMostrarContrasena(false)
+
+      setRolDetectado(datos.usuario.rol)
       setPerfilesDisponibles(perfiles)
 
     } catch (err) {
-      sessionStorage.removeItem('midoc_auth')
+      cerrarSesion()
+
+      setRolDetectado(null)
+      setPerfilesDisponibles([])
 
       setError(
         err instanceof Error
           ? err.message
           : 'Error al iniciar sesión.'
       )
+
     } finally {
       setCargando(false)
     }
   }
 
-  const seleccionarPerfil = (perfil: Perfil) => {
-    if (!perfilesDisponibles.includes(perfil)) {
-      setError('No tienes acceso a ese perfil.')
-      return
+  const accederPerfil = (perfil: Rol) => {
+    if (cargando) return
+
+    setError('')
+
+    try {
+      const ruta = seleccionarPerfil(perfil)
+
+      navigate(ruta, {
+        replace: true,
+      })
+
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'No se pudo acceder al perfil.'
+      )
     }
-
-    const sesion = sessionStorage.getItem('midoc_auth')
-
-    if (!sesion) {
-      setError('Tu sesión no está disponible.')
-      return
-    }
-
-    sessionStorage.setItem(
-      'midoc_perfil_activo',
-      perfil
-    )
-
-    navigate(rutasPorPerfil[perfil])
   }
+
+  const cambiarCuenta = async () => {
+    if (cargando) return
+
+    setCargando(true)
+
+    await cerrarSesionMiDoc()
+  }
+
+  const sesion = obtenerSesion()
 
   return (
     <main className="login-page">
+
       <section className="login-panel">
+
         <div className="login-container">
 
           <div className="brand">
+
             <div className="brand-icon">
               <HeartPulse
                 size={31}
@@ -213,222 +169,324 @@ function LoginPage() {
             </div>
 
             <div>
+
               <div className="brand-name">
                 Mi<span>Doc</span>
               </div>
+
               <p>Tu salud, más cerca de ti</p>
+
             </div>
+
           </div>
 
           <div className="login-heading">
+
             <span className="login-label">
               <Stethoscope size={17} />
               Portal MiDoc
             </span>
 
-            <h1>Bienvenido de nuevo</h1>
+            <h1>
+              {rolDetectado
+                ? `¡Hola, ${sesion?.usuario.nombres ?? 'bienvenido'}!`
+                : 'Bienvenido de nuevo'}
+            </h1>
 
             <p>
-              Ingresa tus credenciales para continuar.
+              {rolDetectado
+                ? 'Selecciona el perfil con el que deseas continuar.'
+                : 'Ingresa tus credenciales para continuar.'}
             </p>
+
           </div>
 
-          <form
-            onSubmit={ingresar}
-            className="login-form"
-          >
-            <div className="form-group">
-              <label htmlFor="dni">
-                DNI
-              </label>
+          {!rolDetectado && (
 
-              <div className="input-container">
-                <UserRound size={20} />
+            <form
+              onSubmit={ingresar}
+              className="login-form"
+            >
 
-                <input
-                  id="dni"
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={8}
-                  placeholder="Ingresa tu DNI"
-                  autoComplete="username"
-                  value={dni}
-                  disabled={cargando}
-                  onChange={(event) => {
-                    setDni(
-                      event.target.value.replace(
-                        /\D/g,
-                        ''
-                      )
-                    )
-                    setError('')
-                  }}
-                />
-              </div>
-            </div>
+              <div className="form-group">
 
-            <div className="form-group">
-              <div className="password-label">
-                <label htmlFor="contrasena">
-                  Contraseña
+                <label htmlFor="dni">
+                  DNI
                 </label>
 
-                <button
-                  type="button"
-                  className="forgot-password"
-                  onClick={() =>
-                    setError(
-                      'La recuperación de contraseña estará disponible próximamente.'
-                    )
-                  }
-                >
-                  ¿Olvidaste tu contraseña?
-                </button>
+                <div className="input-container">
+
+                  <UserRound size={20} />
+
+                  <input
+                    id="dni"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={8}
+                    placeholder="Ingresa tu DNI"
+                    autoComplete="username"
+                    value={dni}
+                    disabled={cargando}
+                    required
+                    onChange={event => {
+                      setDni(
+                        event.target.value
+                          .replace(/\D/g, '')
+                          .slice(0, 8)
+                      )
+
+                      setError('')
+                    }}
+                  />
+
+                </div>
+
               </div>
 
-              <div className="input-container">
-                <LockKeyhole size={20} />
+              <div className="form-group">
 
-                <input
-                  id="contrasena"
-                  type={
-                    mostrarContrasena
-                      ? 'text'
-                      : 'password'
-                  }
-                  placeholder="Ingresa tu contraseña"
-                  autoComplete="current-password"
-                  value={contrasena}
-                  disabled={cargando}
-                  onChange={(event) => {
-                    setContrasena(event.target.value)
-                    setError('')
-                  }}
-                />
+                <div className="password-label">
 
-                <button
-                  type="button"
-                  className="password-toggle"
-                  onClick={() =>
-                    setMostrarContrasena(
-                      !mostrarContrasena
-                    )
-                  }
-                  aria-label="Mostrar u ocultar contraseña"
-                >
-                  {mostrarContrasena ? (
-                    <EyeOff size={20} />
-                  ) : (
-                    <Eye size={20} />
-                  )}
-                </button>
+                  <label htmlFor="contrasena">
+                    Contraseña
+                  </label>
+
+                  <button
+                    type="button"
+                    className="forgot-password"
+                    disabled={cargando}
+                    onClick={() =>
+                      navigate(
+                        '/recuperar-contrasena'
+                      )
+                    }
+                  >
+                    ¿Olvidaste tu contraseña?
+                  </button>
+
+                </div>
+
+                <div className="input-container">
+
+                  <LockKeyhole size={20} />
+
+                  <input
+                    id="contrasena"
+                    type={
+                      mostrarContrasena
+                        ? 'text'
+                        : 'password'
+                    }
+                    placeholder="Ingresa tu contraseña"
+                    autoComplete="current-password"
+                    value={contrasena}
+                    disabled={cargando}
+                    required
+                    onChange={event => {
+                      setContrasena(
+                        event.target.value
+                      )
+
+                      setError('')
+                    }}
+                  />
+
+                  <button
+                    type="button"
+                    className="password-toggle"
+                    aria-label={
+                      mostrarContrasena
+                        ? 'Ocultar contraseña'
+                        : 'Mostrar contraseña'
+                    }
+                    onClick={() =>
+                      setMostrarContrasena(
+                        anterior => !anterior
+                      )
+                    }
+                  >
+
+                    {mostrarContrasena
+                      ? <EyeOff size={20} />
+                      : <Eye size={20} />}
+
+                  </button>
+
+                </div>
+
               </div>
-            </div>
 
-            {error && (
-              <p
-                role="alert"
-                style={{
-                  color: '#c62828',
-                  fontSize: '14px',
-                  marginBottom: '12px',
-                }}
+              <button
+                type="submit"
+                className="login-button"
+                disabled={cargando}
               >
-                {error}
-              </p>
-            )}
 
-            <button
-              type="submit"
-              className="login-button"
-              disabled={cargando}
-            >
-              {cargando
-                ? 'Verificando...'
-                : 'Ingresar'}
+                {cargando
+                  ? 'Verificando...'
+                  : 'Ingresar'}
 
-              <ArrowRight size={20} />
-            </button>
-          </form>
+                <ArrowRight size={20} />
+
+              </button>
+
+            </form>
+
+          )}
 
           {rolDetectado &&
             perfilesDisponibles.length > 1 && (
+
               <div className="profile-selector">
+
                 <div className="profile-divider">
+
                   <span />
+
                   <p>
                     ¿Con qué perfil deseas ingresar?
                   </p>
+
                   <span />
+
                 </div>
 
                 <div className="profile-options">
+
                   {perfilesDisponibles.map(
-                    (perfil) => (
+                    perfil => (
+
                       <button
                         key={perfil}
                         type="button"
+                        disabled={cargando}
                         onClick={() =>
-                          seleccionarPerfil(perfil)
+                          accederPerfil(perfil)
                         }
                       >
-                        {perfil}
+                        {nombresPerfiles[perfil]}
                       </button>
+
                     )
                   )}
+
                 </div>
+
               </div>
+
             )}
 
           {rolDetectado &&
             perfilesDisponibles.length === 1 && (
+
               <div className="client-access">
+
                 <button
                   type="button"
+                  disabled={cargando}
                   onClick={() =>
-                    seleccionarPerfil(
+                    accederPerfil(
                       perfilesDisponibles[0]
                     )
                   }
                 >
+
                   Continuar como{' '}
-                  {perfilesDisponibles[0].toLowerCase()}
+
+                  {nombresPerfiles[
+                    perfilesDisponibles[0]
+                  ].toLowerCase()}
+
                   <ArrowRight size={18} />
+
                 </button>
+
               </div>
+
             )}
 
-          <div className="register-section">
-            <span>
-              ¿No tienes una cuenta?
-            </span>
+          {error && (
 
-            <button
-              type="button"
-              onClick={() =>
-                navigate('/registro')
-              }
+            <p
+              role="alert"
+              style={{
+                color: '#c62828',
+                fontSize: '14px',
+                marginTop: '12px',
+                marginBottom: '12px',
+              }}
             >
-              Crear cuenta
-            </button>
-          </div>
+              {error}
+            </p>
+
+          )}
+
+          {rolDetectado ? (
+
+            <div className="register-section">
+
+              <button
+                type="button"
+                disabled={cargando}
+                onClick={cambiarCuenta}
+              >
+
+                {cargando
+                  ? 'Cerrando sesión...'
+                  : 'Ingresar con otra cuenta'}
+
+              </button>
+
+            </div>
+
+          ) : (
+
+            <div className="register-section">
+
+              <span>
+                ¿No tienes una cuenta?
+              </span>
+
+              <button
+                type="button"
+                disabled={cargando}
+                onClick={() =>
+                  navigate('/registro')
+                }
+              >
+                Crear cuenta
+              </button>
+
+            </div>
+
+          )}
 
           <div className="security-message">
+
             <ShieldCheck size={17} />
+
             <span>
               Tus datos están protegidos y seguros.
             </span>
+
           </div>
+
         </div>
+
       </section>
 
       <section className="hero-panel">
+
         <div className="hero-overlay" />
 
         <div className="hero-content">
+
           <div className="hero-logo">
+
             <HeartPulse size={34} />
+
             <span>MiDoc</span>
+
           </div>
 
           <h2>
@@ -443,41 +501,55 @@ function LoginPage() {
           </p>
 
           <div className="hero-features">
+
             <div>
+
               <span>
                 <CalendarDays size={21} />
               </span>
+
               <p>
                 <strong>Agenda tus citas</strong>
                 Consulta la disponibilidad médica
                 fácilmente.
               </p>
+
             </div>
 
             <div>
+
               <span>
                 <HeartPulse size={21} />
               </span>
+
               <p>
                 <strong>Gestiona tus consultas</strong>
                 Revisa su estado y vigencia cuando
                 lo necesites.
               </p>
+
             </div>
 
             <div>
+
               <span>
                 <ShieldCheck size={21} />
               </span>
+
               <p>
                 <strong>Atención segura</strong>
                 Accede únicamente a las funciones
                 de tu perfil.
               </p>
+
             </div>
+
           </div>
+
         </div>
+
       </section>
+
     </main>
   )
 }
