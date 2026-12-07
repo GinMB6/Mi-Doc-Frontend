@@ -1,3 +1,4 @@
+import DialogoModal from '../../../ui/DialogoModal'
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
@@ -7,10 +8,12 @@ import {
 } from 'lucide-react'
 
 import AdministradorLayout from '../components/AdministradorLayout'
-import { obtenerSesion } from '../../../services/api'
+import { ApiError, obtenerSesion } from '../../../services/api'
 import { limpiarCache } from '../../../services/cacheService'
 import type { Rol } from '../../../services/api'
 import { fechaActualLima } from '../../../services/clienteService'
+import ErrorCampo from '../../../ui/ErrorCampo'
+import { enfocarElemento, useErroresCampos } from '../../../ui/useErroresCampos'
 
 import {
   administradorService as servicio,
@@ -51,7 +54,7 @@ function horarioInicial(): DatosHorario {
   }
 }
 
-type Modal = 'CREAR' | 'EDITAR' | 'DETALLE' | 'INVITAR' | 'HORARIO' | null
+type Modal = 'CREAR' | 'EDITAR' | 'DETALLE' | 'INVITAR' | 'HORARIO' | 'ESTADO' | null
 
 function AdministradorUsuariosPage() {
   const [usuarios, setUsuarios] = useState<UsuarioAdministrador[]>([])
@@ -77,16 +80,21 @@ function AdministradorUsuariosPage() {
   const [procesando, setProcesando] = useState(false)
   const [error, setError] = useState('')
   const [errorModal, setErrorModal] = useState('')
+  const { errores, mostrarErrores, limpiarError, describirCampo } =
+    useErroresCampos<'admin-personal-dni' | 'admin-personal-correo'>()
   const [mensaje, setMensaje] = useState('')
   const [revision, setRevision] = useState(0)
 
   const idActual = obtenerSesion()?.usuario.idUsuario
 
-  useEffect(() => {
-    let vigente = true
-
+  function recargar() {
     setCargando(true)
     setError('')
+    setRevision(actual => actual + 1)
+  }
+
+  useEffect(() => {
+    let vigente = true
 
     const cargar = async () => {
       const u = await servicio.listarUsuarios()
@@ -122,7 +130,9 @@ function AdministradorUsuariosPage() {
   function abrirModal(tipo: Modal) {
     setErrorModal('')
     setMensaje('')
+    mostrarErrores({})
     setModal(tipo)
+    if (modal) enfocarElemento('admin-modal-titulo')
   }
 
   function cerrarModal() {
@@ -130,6 +140,7 @@ function AdministradorUsuariosPage() {
     setModal(null)
     setSeleccionado(null)
     setErrorModal('')
+    mostrarErrores({})
   }
 
   function abrirDetalle(usuario: UsuarioAdministrador) {
@@ -199,6 +210,28 @@ function AdministradorUsuariosPage() {
     abrirModal('HORARIO')
   }
 
+  function identificarConflictoPersonal(error: unknown) {
+    if (!(error instanceof ApiError) || ![409, 422].includes(error.status)) return false
+
+    const mencionaDni = /\bdni\b/i.test(error.message)
+    const mencionaCorreo = /\bcorreo\b/i.test(error.message)
+    const otrosUsuarios = usuarios.filter(usuario => usuario.id_usuario !== seleccionado?.id_usuario)
+    const permiteEditarCorreo = modal === 'CREAR' || !seleccionado?.cuenta_vinculada
+
+    return mostrarErrores({
+      'admin-personal-dni': modal === 'CREAR' && mencionaDni
+        && (!mencionaCorreo || otrosUsuarios.some(usuario => usuario.dni === personal.dni))
+        ? 'El DNI ya está registrado.'
+        : undefined,
+      'admin-personal-correo': permiteEditarCorreo && mencionaCorreo
+        && (!mencionaDni || otrosUsuarios.some(usuario => (
+          usuario.correo.toLowerCase() === personal.correo.trim().toLowerCase()
+        )))
+        ? 'El correo ya está registrado.'
+        : undefined,
+    })
+  }
+
   async function ejecutar(
     operacion: () => Promise<unknown>,
     confirmacion: string
@@ -208,17 +241,18 @@ function AdministradorUsuariosPage() {
     setProcesando(true)
     setErrorModal('')
     setMensaje('')
+    mostrarErrores({})
 
     try {
       await operacion()
       setModal(null)
       setSeleccionado(null)
       setMensaje(confirmacion)
-      setRevision(actual => actual + 1)
+      recargar()
     } catch (e) {
-      setErrorModal(e instanceof Error
-        ? e.message
-        : 'No se pudo completar la operación.')
+      if ((modal === 'CREAR' || modal === 'EDITAR') && identificarConflictoPersonal(e)) return
+      setErrorModal(e instanceof Error ? e.message : 'No se pudo completar la operación.')
+      enfocarElemento('error-modal-administrador')
     } finally {
       setProcesando(false)
     }
@@ -276,10 +310,6 @@ function AdministradorUsuariosPage() {
 
   function cambiarEstado(usuario: UsuarioAdministrador) {
     const nuevoEstado = !usuario.activo
-
-    if (!window.confirm(
-      `¿Deseas ${nuevoEstado ? 'habilitar' : 'deshabilitar'} esta cuenta?`
-    )) return
 
     void ejecutar(
       () => servicio.cambiarEstado(usuario.id_usuario, nuevoEstado),
@@ -383,7 +413,7 @@ function AdministradorUsuariosPage() {
               className="admin-secondary-button"
               onClick={() => {
                 limpiarCache()
-                setRevision(actual => actual + 1)
+                recargar()
               }}
             >
               Intentar nuevamente
@@ -400,7 +430,7 @@ function AdministradorUsuariosPage() {
                 <h2>Usuarios registrados</h2>
               </div>
 
-              <button className="admin-primary-button" onClick={abrirCreacion} disabled={procesando}>
+              <button className="admin-primary-button" onClick={abrirCreacion} aria-disabled={procesando}>
                 <Plus size={15} />
                 Nuevo trabajador
               </button>
@@ -443,8 +473,8 @@ function AdministradorUsuariosPage() {
               </div>
             </div>
 
-            <div className="admin-table-wrapper">
-              <table className="admin-table">
+            <div className="admin-table-wrapper" role="region" aria-label="Usuarios registrados" tabIndex={0}>
+              <table className="admin-table admin-tabla-usuarios">
                 <thead>
                   <tr>
                     <th>DNI</th>
@@ -452,7 +482,7 @@ function AdministradorUsuariosPage() {
                     <th>Correo</th>
                     <th>Rol</th>
                     <th>Estado</th>
-                    <th>Cuenta Auth</th>
+                    <th>Cuenta de acceso</th>
                     <th>Acciones</th>
                   </tr>
                 </thead>
@@ -494,11 +524,12 @@ function AdministradorUsuariosPage() {
 
                       <td>
                         <button
-                          className="admin-icon-button"
-                          aria-label={`Ver usuario ${u.dni}`}
+                          className="admin-ver-usuario"
+                          aria-label={`Ver usuario ${u.nombres} ${u.apellidos}, DNI ${u.dni}`}
                           onClick={() => abrirDetalle(u)}
                         >
                           <Eye size={15} />
+                          Ver
                         </button>
                       </td>
                     </tr>
@@ -604,23 +635,23 @@ function AdministradorUsuariosPage() {
         )}
 
         {modal && (
-          <div className="admin-modal-backdrop">
-            <section
-              className="admin-modal"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="admin-modal-titulo"
-            >
+          <DialogoModal
+            className="admin-modal"
+            tituloId="admin-modal-titulo"
+            alCerrar={cerrarModal}
+            ocupado={procesando}
+          >
               <div className="admin-modal-heading">
                 <div>
                   <span>Administración MiDoc</span>
-                  <h2 id="admin-modal-titulo">
+                  <h2 id="admin-modal-titulo" tabIndex={-1}>
                     {{
                       CREAR: 'Registrar trabajador',
                       EDITAR: 'Editar trabajador',
                       DETALLE: 'Detalle del usuario',
                       INVITAR: 'Invitar trabajador',
                       HORARIO: idHorario ? 'Editar horario' : 'Nuevo horario',
+                      ESTADO: seleccionado?.activo ? 'Deshabilitar cuenta' : 'Habilitar cuenta',
                     }[modal]}
                   </h2>
                 </div>
@@ -633,8 +664,6 @@ function AdministradorUsuariosPage() {
                   <X size={18} />
                 </button>
               </div>
-
-              {errorModal && <p role="alert">{errorModal}</p>}
 
               {modal === 'DETALLE' && seleccionado && (
                 <>
@@ -694,7 +723,7 @@ function AdministradorUsuariosPage() {
                           <button
                             className="admin-secondary-button"
                             disabled={procesando}
-                            onClick={() => cambiarEstado(seleccionado)}
+                            onClick={() => abrirModal('ESTADO')}
                           >
                             {seleccionado.activo ? 'Deshabilitar' : 'Habilitar'}
                           </button>
@@ -704,25 +733,48 @@ function AdministradorUsuariosPage() {
                 </>
               )}
 
+              {modal === 'ESTADO' && seleccionado && (
+                <div>
+                  <p>
+                    {seleccionado.activo ? 'Se bloqueará el acceso de ' : 'Se reactivará el acceso de '}
+                    <strong>{seleccionado.nombres} {seleccionado.apellidos}</strong>.
+                  </p>
+                  <div className="admin-modal-actions">
+                    <button type="button" className="admin-secondary-button"
+                      disabled={procesando} onClick={() => abrirModal('DETALLE')}>
+                      Volver al detalle
+                    </button>
+                    <button type="button" className="admin-primary-button"
+                      disabled={procesando} onClick={() => cambiarEstado(seleccionado)}>
+                      {procesando ? 'Guardando...' : 'Confirmar cambio'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {(modal === 'CREAR' || modal === 'EDITAR') && (
                 <form onSubmit={guardarPersonal}>
                   <fieldset className="admin-edit-panel" disabled={procesando}>
                     <div className="admin-edit-grid">
 
-                      <label>
-                        DNI
+                      <div className="admin-campo">
+                        <label htmlFor="admin-personal-dni">DNI</label>
                         <input
+                          id="admin-personal-dni"
                           required
                           disabled={modal === 'EDITAR'}
                           inputMode="numeric"
                           maxLength={8}
                           pattern="[0-9]{8}"
                           value={personal.dni}
-                          onChange={e => setPersonal(p => ({
-                            ...p, dni: e.target.value.replace(/\D/g, ''),
-                          }))}
+                          {...describirCampo('admin-personal-dni')}
+                          onChange={e => {
+                            setPersonal(anterior => ({ ...anterior, dni: e.target.value.replace(/\D/g, '') }))
+                            limpiarError('admin-personal-dni')
+                          }}
                         />
-                      </label>
+                        <ErrorCampo campo="admin-personal-dni" mensaje={errores['admin-personal-dni']} />
+                      </div>
 
                       <label>
                         Rol
@@ -743,18 +795,26 @@ function AdministradorUsuariosPage() {
                       </label>
 
                       {(['nombres', 'apellidos', 'correo', 'telefono'] as const).map(campo => (
-                        <label key={campo}>
-                          {campo.charAt(0).toUpperCase() + campo.slice(1)}
+                        <div className="admin-campo" key={campo}>
+                          <label htmlFor={`admin-personal-${campo}`}>
+                            {campo === 'telefono' ? 'Teléfono' : campo.charAt(0).toUpperCase() + campo.slice(1)}
+                          </label>
                           <input
+                            id={`admin-personal-${campo}`}
                             required={campo !== 'telefono'}
                             type={campo === 'correo' ? 'email' : campo === 'telefono' ? 'tel' : 'text'}
                             disabled={campo === 'correo' && modal === 'EDITAR' && !!seleccionado?.cuenta_vinculada}
                             value={personal[campo] || ''}
-                            onChange={e => setPersonal(p => ({
-                              ...p, [campo]: e.target.value,
-                            }))}
+                            {...(campo === 'correo' ? describirCampo('admin-personal-correo') : {})}
+                            onChange={e => {
+                              setPersonal(anterior => ({ ...anterior, [campo]: e.target.value }))
+                              if (campo === 'correo') limpiarError('admin-personal-correo')
+                            }}
                           />
-                        </label>
+                          {campo === 'correo' && (
+                            <ErrorCampo campo="admin-personal-correo" mensaje={errores['admin-personal-correo']} />
+                          )}
+                        </div>
                       ))}
 
                       {modal === 'CREAR' && personal.rol === 'DOCTOR' && (
@@ -952,8 +1012,12 @@ function AdministradorUsuariosPage() {
                 </form>
               )}
 
-            </section>
-          </div>
+              {errorModal && (
+                <p id="error-modal-administrador" role="alert" className="aviso-error" tabIndex={-1}>
+                  {errorModal}
+                </p>
+              )}
+          </DialogoModal>
         )}
 
       </div>
