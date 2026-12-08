@@ -5,7 +5,7 @@ import {
   Routes,
 } from 'react-router-dom'
 
-import type { ReactNode } from 'react'
+import { lazy, type ReactNode } from 'react'
 
 import { obtenerSesion } from '../services/api'
 import type { Rol } from '../services/api'
@@ -15,34 +15,30 @@ import {
 } from '../services/perfilService'
 
 import LoginPage from '../auth/pages/LoginPage'
-import RegistroPage from '../auth/pages/RegistroPage'
-import ActivarCuentaPage from '../auth/pages/ActivarCuentaPage'
-import RecuperarContrasenaPage from '../auth/pages/RecuperarContrasenaPage'
 
-import RecepcionConsultasPage from '../roles/recepcion/pages/RecepcionConsultasPage'
-import RecepcionCitasPage from '../roles/recepcion/pages/RecepcionCitasPage'
-import RecepcionInicioPage from '../roles/recepcion/pages/RecepcionInicioPage'
-import RecepcionClientesPage from '../roles/recepcion/pages/RecepcionClientesPage'
-
-import ClienteInicioPage from '../roles/cliente/pages/ClienteInicioPage'
-import ClienteConsultasPage from '../roles/cliente/pages/ClienteConsultasPage'
-import ClienteConsultaDetallePage from '../roles/cliente/pages/ClienteConsultaDetallePage'
-import ClienteDisponibilidadPage from '../roles/cliente/pages/ClienteDisponibilidadPage'
-import ClienteCitasPage from '../roles/cliente/pages/ClienteCitasPage'
-
-import DoctorInicioPage from '../roles/doctor/pages/DoctorInicioPage'
-import DoctorAgendaPage from '../roles/doctor/pages/DoctorAgendaPage'
-import DoctorCitasPage from '../roles/doctor/pages/DoctorCitasPage'
-
-import PromotorInicioPage from '../roles/promotor/pages/PromotorInicioPage'
-import PromotorClientesPage from '../roles/promotor/pages/PromotorClientesPage'
-import PromotorComprasPage from '../roles/promotor/pages/PromotorComprasPage'
-import PromotorConsultasPage from '../roles/promotor/pages/PromotorConsultasPage'
-import PromotorAgendamientoPage from '../roles/promotor/pages/PromotorAgendamientoPage'
-
-import AdministradorInicioPage from '../roles/administrador/pages/AdministradorInicioPage'
-import AdministradorUsuariosPage from '../roles/administrador/pages/AdministradorUsuariosPage'
-import AdministradorHistorialPage from '../roles/administrador/pages/AdministradorHistorialPage'
+const RegistroPage = lazy(() => import('../auth/pages/RegistroPage'))
+const ActivarCuentaPage = lazy(() => import('../auth/pages/ActivarCuentaPage'))
+const RecuperarContrasenaPage = lazy(() => import('../auth/pages/RecuperarContrasenaPage'))
+const RecepcionConsultasPage = lazy(() => import('../roles/recepcion/pages/RecepcionConsultasPage'))
+const RecepcionCitasPage = lazy(() => import('../roles/recepcion/pages/RecepcionCitasPage'))
+const RecepcionInicioPage = lazy(() => import('../roles/recepcion/pages/RecepcionInicioPage'))
+const RecepcionClientesPage = lazy(() => import('../roles/recepcion/pages/RecepcionClientesPage'))
+const ClienteInicioPage = lazy(() => import('../roles/cliente/pages/ClienteInicioPage'))
+const ClienteConsultasPage = lazy(() => import('../roles/cliente/pages/ClienteConsultasPage'))
+const ClienteConsultaDetallePage = lazy(() => import('../roles/cliente/pages/ClienteConsultaDetallePage'))
+const ClienteDisponibilidadPage = lazy(() => import('../roles/cliente/pages/ClienteDisponibilidadPage'))
+const ClienteCitasPage = lazy(() => import('../roles/cliente/pages/ClienteCitasPage'))
+const DoctorInicioPage = lazy(() => import('../roles/doctor/pages/DoctorInicioPage'))
+const DoctorAgendaPage = lazy(() => import('../roles/doctor/pages/DoctorAgendaPage'))
+const DoctorCitasPage = lazy(() => import('../roles/doctor/pages/DoctorCitasPage'))
+const PromotorInicioPage = lazy(() => import('../roles/promotor/pages/PromotorInicioPage'))
+const PromotorClientesPage = lazy(() => import('../roles/promotor/pages/PromotorClientesPage'))
+const PromotorComprasPage = lazy(() => import('../roles/promotor/pages/PromotorComprasPage'))
+const PromotorConsultasPage = lazy(() => import('../roles/promotor/pages/PromotorConsultasPage'))
+const PromotorAgendamientoPage = lazy(() => import('../roles/promotor/pages/PromotorAgendamientoPage'))
+const AdministradorInicioPage = lazy(() => import('../roles/administrador/pages/AdministradorInicioPage'))
+const AdministradorUsuariosPage = lazy(() => import('../roles/administrador/pages/AdministradorUsuariosPage'))
+const AdministradorHistorialPage = lazy(() => import('../roles/administrador/pages/AdministradorHistorialPage'))
 
 function RutaProtegida({
   perfil,

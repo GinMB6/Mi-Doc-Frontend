@@ -1,9 +1,22 @@
+:root {
+  --color-foco: #662da7;
+  --color-error: #992b40;
+  --texto-secundario: #635571;
+  --borde-control: #8a7e99;
+  --duracion-menu: 0.2s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duracion-menu: 0s;
+  }
+}
+
 html,
 body,
 #root {
   margin: 0;
   width: 100%;
-  min-width: 320px;
   min-height: 100%;
 }
 
@@ -11,4 +24,93 @@ body {
   margin: 0;
   min-height: 100vh;
   overflow-x: hidden;
+}
+
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-foco);
+  outline-offset: 3px;
+}
+
+.solo-lectores {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.error-campo,
+.ayuda-campo {
+  margin: 0.375rem 0 0;
+  color: var(--texto-secundario);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.error-campo {
+  color: var(--color-error);
+  font-weight: 600;
+}
+
+.aviso-error {
+  margin: 0.75rem 0;
+  padding: 0.625rem 0.875rem;
+  border-inline-start: 3px solid var(--color-error);
+  border-radius: 0.375rem;
+  background: #fff2f4;
+  color: var(--color-error);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.error-campo,
+.aviso-error,
+[aria-invalid='true'] {
+  scroll-margin-block: 1rem;
+}
+
+.dialogo-midoc:modal {
+  box-sizing: border-box;
+  max-width: calc(100% - 1.5rem);
+  max-height: calc(100% - 1.5rem);
+  max-height: calc(100dvh - 1.5rem);
+  margin: auto;
+  padding: clamp(1rem, 4vw, 1.5rem);
+  border: 0;
+  color: inherit;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 1rem 4.5rem;
+}
+
+.dialogo-midoc::backdrop {
+  background: rgb(35 25 43 / 48%);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.estado-ruta {
+  min-height: 100svh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.75rem;
+  padding: 1rem;
+  text-align: center;
+}
+
+.estado-ruta :is(h1, p) {
+  margin: 0;
+}
+
+.estado-ruta button {
+  min-height: 3rem;
+  padding-inline: 1rem;
+  border: 0;
+  border-radius: 0.625rem;
+  background: var(--color-foco);
+  color: #fff;
 }
