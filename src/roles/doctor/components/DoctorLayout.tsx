@@ -1,6 +1,6 @@
 import { cerrarSesionMiDoc } from '../../../services/authService'
 import type { ReactNode } from 'react'
-import { useState } from 'react'
+import { useMenuLateral } from '../../../ui/useMenuLateral'
 import {
   CalendarDays, ClipboardList, Home,
   LogOut, Menu, Stethoscope, X,
@@ -22,7 +22,7 @@ const enlaces = [
 ]
 
 function DoctorLayout({ children }: DoctorLayoutProps) {
-  const [menuAbierto, setMenuAbierto] = useState(false)
+  const { menuAbierto, botonMenu, cerrarMenu, alternarMenu } = useMenuLateral('doctor-sidebar', 800)
 
   const usuario = obtenerSesion()?.usuario
 
@@ -33,8 +33,6 @@ function DoctorLayout({ children }: DoctorLayoutProps) {
   const iniciales = usuario
     ? `${usuario.nombres.charAt(0)}${usuario.apellidos.charAt(0)}`.toUpperCase()
     : 'MD'
-
-  const cerrarMenu = () => setMenuAbierto(false)
 
   function salir() {
     cerrarMenu()
@@ -47,7 +45,8 @@ function DoctorLayout({ children }: DoctorLayoutProps) {
       <button
         type="button"
         className="doctor-mobile-menu"
-        onClick={() => setMenuAbierto(actual => !actual)}
+        ref={botonMenu}
+        onClick={alternarMenu}
         aria-label={menuAbierto ? 'Cerrar menú' : 'Abrir menú'}
         aria-expanded={menuAbierto}
         aria-controls="doctor-sidebar"
@@ -59,6 +58,7 @@ function DoctorLayout({ children }: DoctorLayoutProps) {
         <button
           type="button"
           className="doctor-overlay"
+          tabIndex={-1}
           onClick={cerrarMenu}
           aria-label="Cerrar menú"
         />
@@ -118,7 +118,7 @@ function DoctorLayout({ children }: DoctorLayoutProps) {
         </div>
       </aside>
 
-      <main className="doctor-main">
+      <main className="doctor-main" inert={menuAbierto}>
         {children}
       </main>
 

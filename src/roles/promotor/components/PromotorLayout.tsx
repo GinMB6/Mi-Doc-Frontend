@@ -1,6 +1,6 @@
 import { cerrarSesionMiDoc } from '../../../services/authService'
 import type { ReactNode } from 'react'
-import { useState } from 'react'
+import { useMenuLateral } from '../../../ui/useMenuLateral'
 import {
   CalendarPlus,
   ClipboardList,
@@ -21,17 +21,18 @@ type PromotorLayoutProps = {
 }
 
 function PromotorLayout({ children }: PromotorLayoutProps) {
-  const [menuAbierto, setMenuAbierto] = useState(false)
-
-  const cerrarMenu = () => setMenuAbierto(false)
+  const { menuAbierto, botonMenu, cerrarMenu, alternarMenu } = useMenuLateral('promotor-sidebar', 800)
 
   return (
     <div className="promotor-shell">
       <button
         type="button"
         className="promotor-mobile-menu"
-        onClick={() => setMenuAbierto(!menuAbierto)}
-        aria-label="Abrir menú"
+        ref={botonMenu}
+        onClick={alternarMenu}
+        aria-label={menuAbierto ? 'Cerrar menú' : 'Abrir menú'}
+        aria-expanded={menuAbierto}
+        aria-controls="promotor-sidebar"
       >
         {menuAbierto ? <X size={21} /> : <Menu size={21} />}
       </button>
@@ -40,12 +41,14 @@ function PromotorLayout({ children }: PromotorLayoutProps) {
         <button
           type="button"
           className="promotor-overlay"
+          tabIndex={-1}
           onClick={cerrarMenu}
           aria-label="Cerrar menú"
         />
       )}
 
       <aside
+        id="promotor-sidebar"
         className={`promotor-sidebar ${
           menuAbierto ? 'promotor-sidebar-open' : ''
         }`}
@@ -125,7 +128,7 @@ function PromotorLayout({ children }: PromotorLayoutProps) {
         </div>
       </aside>
 
-      <main className="promotor-main">{children}</main>
+      <main className="promotor-main" inert={menuAbierto}>{children}</main>
     </div>
   )
 }

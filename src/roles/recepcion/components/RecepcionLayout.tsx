@@ -1,6 +1,6 @@
 import { cerrarSesionMiDoc } from '../../../services/authService'
 import type { ReactNode } from 'react'
-import { useState } from 'react'
+import { useMenuLateral } from '../../../ui/useMenuLateral'
 import {
   CalendarDays,
   ClipboardList,
@@ -20,17 +20,18 @@ type RecepcionLayoutProps = {
 }
 
 function RecepcionLayout({ children }: RecepcionLayoutProps) {
-  const [menuAbierto, setMenuAbierto] = useState(false)
-
-  const cerrarMenu = () => setMenuAbierto(false)
+  const { menuAbierto, botonMenu, cerrarMenu, alternarMenu } = useMenuLateral('recepcion-sidebar', 800)
 
   return (
     <div className="recepcion-shell">
       <button
         type="button"
         className="recepcion-mobile-menu"
-        onClick={() => setMenuAbierto(!menuAbierto)}
-        aria-label="Abrir menú"
+        ref={botonMenu}
+        onClick={alternarMenu}
+        aria-label={menuAbierto ? 'Cerrar menú' : 'Abrir menú'}
+        aria-expanded={menuAbierto}
+        aria-controls="recepcion-sidebar"
       >
         {menuAbierto ? <X size={21} /> : <Menu size={21} />}
       </button>
@@ -39,12 +40,14 @@ function RecepcionLayout({ children }: RecepcionLayoutProps) {
         <button
           type="button"
           className="recepcion-overlay"
+          tabIndex={-1}
           onClick={cerrarMenu}
           aria-label="Cerrar menú"
         />
       )}
 
       <aside
+        id="recepcion-sidebar"
         className={`recepcion-sidebar ${
           menuAbierto ? 'recepcion-sidebar-open' : ''
         }`}
@@ -115,7 +118,7 @@ function RecepcionLayout({ children }: RecepcionLayoutProps) {
         </div>
       </aside>
 
-      <main className="recepcion-main">{children}</main>
+      <main className="recepcion-main" inert={menuAbierto}>{children}</main>
     </div>
   )
 }
