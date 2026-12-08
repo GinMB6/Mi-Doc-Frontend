@@ -1,3 +1,4 @@
+import { useHoraActual } from '../../../ui/useHoraActual'
 import { useEffect, useState } from 'react'
 import {
   ArrowRight, CalendarCheck, CalendarDays,
@@ -16,6 +17,7 @@ import type { CitaDoctor } from '../../../services/doctorService'
 import '../styles/DoctorPages.css'
 
 function DoctorInicioPage() {
+  const horaActual = useHoraActual()
   const navigate = useNavigate()
 
   const [citas, setCitas] = useState<CitaDoctor[]>([])
@@ -34,11 +36,14 @@ function DoctorInicioPage() {
     year: 'numeric',
   }).format(new Date())
 
-  useEffect(() => {
-    let vigente = true
-
+  function recargar() {
     setCargando(true)
     setError('')
+    setRevision(actual => actual + 1)
+  }
+
+  useEffect(() => {
+    let vigente = true
 
     doctorService.consultarAgenda(hoy)
       .then(respuesta => {
@@ -65,7 +70,7 @@ function DoctorInicioPage() {
   const proximaCita = citas
     .filter(c =>
       c.estado === 'AGENDADA' &&
-      obtenerInicioCita(c).getTime() > Date.now()
+      obtenerInicioCita(c).getTime() > horaActual
     )
     .sort((a, b) =>
       obtenerInicioCita(a).getTime() -
@@ -134,7 +139,7 @@ function DoctorInicioPage() {
             <button
               type="button"
               className="doctor-view-button"
-              onClick={() => setRevision(actual => actual + 1)}
+              onClick={() => recargar()}
             >
               Intentar nuevamente
             </button>

@@ -18,7 +18,6 @@ import CrearCredenciales from '../components/registro/CrearCredenciales'
 
 import {
   enviarCodigoVerificacion,
-  validarDatosCliente,
 } from '../../services/registroService'
 
 import {
@@ -27,17 +26,17 @@ import {
   obtenerRegistroPendiente,
   eliminarRegistro,
   procesarConfirmacionRegistro,
+  hayConfirmacionRegistro,
 } from '../../services/recuperarRegistroService'
 
-import type {
-  DatosClienteRegistro,
-  ValidarDniResponse,
-} from '../../types/registro'
+import type { DatosClienteRegistro } from '../../types/registro'
 
+import { enfocarElemento } from '../../ui/useErroresCampos'
 import '../styles/RegistroPage.css'
 
 type PasoRegistro =
   | 'VALIDAR_DNI'
+  | 'VALIDANDO_ENLACE'
   | 'DATOS_CLIENTE'
   | 'CREAR_CREDENCIALES'
   | 'VERIFICAR_CORREO'
@@ -46,14 +45,16 @@ type PasoRegistro =
 
 function RegistroPage() {
   const navigate = useNavigate()
+  const [pendienteInicial] = useState(obtenerRegistroPendiente)
 
-  const [paso, setPaso] = useState<PasoRegistro>(
-    'VALIDAR_DNI'
-  )
+  const [paso, setPaso] = useState<PasoRegistro>(() => {
+    if (hayConfirmacionRegistro()) return 'VALIDANDO_ENLACE'
+    return pendienteInicial ? 'VERIFICAR_CORREO' : 'VALIDAR_DNI'
+  })
 
-  const [dniRegistro, setDniRegistro] = useState('')
+  const [dniRegistro, setDniRegistro] = useState(pendienteInicial?.dni ?? '')
   const [datosCliente, setDatosCliente] =
-    useState<DatosClienteRegistro | null>(null)
+    useState<DatosClienteRegistro | null>(pendienteInicial)
 
   const [contrasenaRecuperacion, setContrasenaRecuperacion] =
     useState('')
@@ -61,24 +62,24 @@ function RegistroPage() {
   const [mostrarContrasena, setMostrarContrasena] =
     useState(false)
 
-  const [cargando, setCargando] = useState(false)
+  const [cargando, setCargando] = useState(paso === 'VALIDANDO_ENLACE')
   const [error, setError] = useState('')
   const [mensaje, setMensaje] = useState('')
 
-  const ocupado = useRef(false)
+  const ocupado = useRef(cargando)
+  const pasoAnterior = useRef(paso)
+
+  useEffect(() => {
+    if (pasoAnterior.current !== paso) {
+      pasoAnterior.current = paso
+      enfocarElemento('titulo-paso-registro')
+    }
+  }, [paso])
 
   useEffect(() => {
     let vigente = true
-    const pendiente = obtenerRegistroPendiente()
-    if (pendiente) {
-      setDatosCliente(pendiente)
-      setDniRegistro(pendiente.dni)
-      setPaso('VERIFICAR_CORREO')
-    }
     const confirmacion = procesarConfirmacionRegistro()
     if (confirmacion) {
-      setCargando(true)
-      ocupado.current = true
       void confirmacion.then(resultado => {
         if (!vigente) return
         setMensaje(resultado)
@@ -86,7 +87,7 @@ function RegistroPage() {
       }).catch(err => {
         if (!vigente) return
         setError(err instanceof Error ? err.message : 'No se pudo completar el registro.')
-        setPaso(pendiente ? 'RECUPERAR_REGISTRO' : 'VALIDAR_DNI')
+        setPaso(pendienteInicial ? 'RECUPERAR_REGISTRO' : 'VALIDAR_DNI')
       }).finally(() => {
         if (vigente) {
           ocupado.current = false
@@ -95,13 +96,11 @@ function RegistroPage() {
       })
     }
     return () => { vigente = false }
-  }, [])
+  }, [pendienteInicial])
 
-  const manejarDniValidado = (
-    dni: string,
-    _resultado: ValidarDniResponse
-  ) => {
+  const manejarDniValidado = (dni: string) => {
     setDniRegistro(dni)
+    setDatosCliente(anterior => anterior?.dni === dni ? anterior : null)
     setError('')
     setPaso('DATOS_CLIENTE')
   }
@@ -109,13 +108,9 @@ function RegistroPage() {
   const manejarDatosCliente = (
     datos: DatosClienteRegistro
   ) => {
-    try {
-      setDatosCliente(validarDatosCliente(datos))
-      setError('')
-      setPaso('CREAR_CREDENCIALES')
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Datos inválidos.')
-    }
+    setDatosCliente(datos)
+    setError('')
+    setPaso('CREAR_CREDENCIALES')
   }
 
   const manejarCrearCuenta = async (
@@ -150,8 +145,7 @@ function RegistroPage() {
           ? err.message
           : 'No se pudo iniciar el registro.'
 
-      setError(mensajeError)
-      throw new Error(mensajeError)
+      throw new Error(mensajeError, { cause: err })
     } finally {
       ocupado.current = false
       setCargando(false)
@@ -220,13 +214,21 @@ function RegistroPage() {
         </div>
 
         {error && (
-          <p className="register-error" role="alert">
+          <p className="aviso-error" role="alert">
             {error}
           </p>
         )}
 
+        {paso === 'VALIDANDO_ENLACE' && (
+          <div className="register-heading">
+            <h1 id="titulo-paso-registro" tabIndex={-1}>Verificando tu correo</h1>
+            <p role="status">Estamos comprobando el enlace de confirmación.</p>
+          </div>
+        )}
+
         {paso === 'VALIDAR_DNI' && (
           <ValidarDni
+            dniInicial={dniRegistro}
             onDniValidado={manejarDniValidado}
           />
         )}
@@ -234,8 +236,12 @@ function RegistroPage() {
         {paso === 'DATOS_CLIENTE' && (
           <DatosCliente
             dni={dniRegistro}
+            borrador={datosCliente}
             onContinuar={manejarDatosCliente}
-            onVolver={() => setPaso('VALIDAR_DNI')}
+            onVolver={(datos) => {
+              setDatosCliente(datos)
+              setPaso('VALIDAR_DNI')
+            }}
           />
         )}
 
@@ -250,7 +256,7 @@ function RegistroPage() {
           <div className="register-heading">
             <MailCheck size={44} />
 
-            <h1>Verifica tu correo</h1>
+            <h1 id="titulo-paso-registro" tabIndex={-1}>Verifica tu correo</h1>
 
             <p>
               {mensaje ||
@@ -292,7 +298,7 @@ function RegistroPage() {
             <div className="register-heading">
               <ShieldCheck size={44} />
 
-              <h1>Completa tu registro</h1>
+              <h1 id="titulo-paso-registro" tabIndex={-1}>Completa tu registro</h1>
 
               <p>
                 Si ya confirmaste tu correo, ingresa
@@ -365,7 +371,7 @@ function RegistroPage() {
           <div className="register-heading">
             <ShieldCheck size={44} />
 
-            <h1>¡Cuenta creada correctamente!</h1>
+            <h1 id="titulo-paso-registro" tabIndex={-1}>¡Cuenta creada correctamente!</h1>
 
             <p>{mensaje}</p>
 

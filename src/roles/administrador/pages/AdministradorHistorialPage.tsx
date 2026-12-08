@@ -1,3 +1,4 @@
+import DialogoModal from '../../../ui/DialogoModal'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { obtenerSesion, apiGet } from '../../../services/api'
@@ -548,13 +549,12 @@ function AdministradorHistorialPage() {
         </div>
 
         {seleccionada && (
-          <div className="admin-modal-backdrop">
-            <section
-              className="admin-modal admin-history-modal"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="operacion-titulo"
-            >
+          <DialogoModal
+            className="admin-modal admin-history-modal"
+            tituloId="operacion-titulo"
+            alCerrar={cerrarDetalle}
+            ocupado={cargandoVoucher}
+          >
               <div className="admin-modal-heading">
                 <div>
                   <span>Detalle financiero</span>
@@ -688,8 +688,7 @@ function AdministradorHistorialPage() {
                   Cerrar detalle
                 </button>
               </div>
-            </section>
-          </div>
+          </DialogoModal>
         )}
 
       </div>

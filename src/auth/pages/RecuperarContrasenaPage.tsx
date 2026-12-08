@@ -33,6 +33,8 @@ import {
   cerrarSesion,
 } from '../../services/api'
 
+import ErrorCampo from '../../ui/ErrorCampo'
+import { useErroresCampos } from '../../ui/useErroresCampos'
 import '../styles/LoginPage.css'
 
 type Etapa =
@@ -58,6 +60,8 @@ function RecuperarContrasenaPage() {
   const [mostrar, setMostrar] = useState(false)
   const [cargando, setCargando] = useState(false)
   const [error, setError] = useState('')
+  const { errores, mostrarErrores, limpiarError, describirCampo } =
+    useErroresCampos<'dni-recuperacion' | 'nueva-contrasena' | 'confirmar-contrasena'>()
 
   useEffect(() => {
     if (etapa !== 'VALIDANDO') return
@@ -96,12 +100,11 @@ function RecuperarContrasenaPage() {
 
     setError('')
 
-    if (!/^\d{8}$/.test(dni)) {
-      setError(
-        'Ingresa un DNI válido de 8 dígitos.'
-      )
-      return
-    }
+    if (mostrarErrores({
+      'dni-recuperacion': /^\d{8}$/.test(dni)
+        ? undefined
+        : 'Ingresa los 8 dígitos de tu DNI.',
+    })) return
 
     setCargando(true)
 
@@ -134,17 +137,12 @@ function RecuperarContrasenaPage() {
     const validacion =
       validarNuevaContrasena(contrasena)
 
-    if (validacion) {
-      setError(validacion)
-      return
-    }
-
-    if (contrasena !== confirmacion) {
-      setError(
-        'Las contraseñas no coinciden.'
-      )
-      return
-    }
+    if (mostrarErrores({
+      'nueva-contrasena': contrasena ? validacion ?? undefined : 'Ingresa una contraseña.',
+      'confirmar-contrasena': !confirmacion
+        ? 'Repite tu contraseña.'
+        : confirmacion !== contrasena ? 'Las contraseñas no coinciden.' : undefined,
+    })) return
 
     setCargando(true)
 
@@ -241,6 +239,7 @@ function RecuperarContrasenaPage() {
             <form
               className="login-form"
               onSubmit={enviarSolicitud}
+              noValidate
             >
 
               <div className="form-group">
@@ -255,6 +254,7 @@ function RecuperarContrasenaPage() {
 
                   <input
                     id="dni-recuperacion"
+                    name="dni"
                     type="text"
                     inputMode="numeric"
                     maxLength={8}
@@ -263,6 +263,7 @@ function RecuperarContrasenaPage() {
                     value={dni}
                     disabled={cargando}
                     required
+                    {...describirCampo('dni-recuperacion')}
                     onChange={event => {
                       setDni(
                         event.target.value.replace(
@@ -271,12 +272,14 @@ function RecuperarContrasenaPage() {
                         )
                       )
 
+                      limpiarError('dni-recuperacion')
                       setError('')
                     }}
                   />
 
                 </div>
 
+                <ErrorCampo campo="dni-recuperacion" mensaje={errores['dni-recuperacion']} />
               </div>
 
               <button
@@ -349,6 +352,7 @@ function RecuperarContrasenaPage() {
             <form
               className="login-form"
               onSubmit={guardarContrasena}
+              noValidate
             >
 
               <div className="form-group">
@@ -363,6 +367,7 @@ function RecuperarContrasenaPage() {
 
                   <input
                     id="nueva-contrasena"
+                    name="contrasena"
                     type={mostrar ? 'text' : 'password'}
                     value={contrasena}
                     placeholder="Nueva contraseña"
@@ -370,15 +375,21 @@ function RecuperarContrasenaPage() {
                     maxLength={72}
                     required
                     disabled={cargando}
-                    onChange={event =>
+                    {...describirCampo('nueva-contrasena', 'requisitos-nueva-contrasena')}
+                    onChange={event => {
                       setContrasena(event.target.value)
-                    }
+                      limpiarError('nueva-contrasena')
+                      limpiarError('confirmar-contrasena')
+                      setError('')
+                    }}
                   />
 
                   <button
                     type="button"
                     className="password-toggle"
-                    aria-label="Mostrar u ocultar contraseña"
+                    aria-label="Mostrar contraseñas"
+                    aria-pressed={mostrar}
+                    disabled={cargando}
                     onClick={() => setMostrar(!mostrar)}
                   >
                     {mostrar
@@ -388,6 +399,7 @@ function RecuperarContrasenaPage() {
 
                 </div>
 
+                <ErrorCampo campo="nueva-contrasena" mensaje={errores['nueva-contrasena']} />
               </div>
 
               <div className="form-group">
@@ -402,6 +414,7 @@ function RecuperarContrasenaPage() {
 
                   <input
                     id="confirmar-contrasena"
+                    name="confirmacion"
                     type={mostrar ? 'text' : 'password'}
                     value={confirmacion}
                     placeholder="Repite tu contraseña"
@@ -409,22 +422,20 @@ function RecuperarContrasenaPage() {
                     maxLength={72}
                     required
                     disabled={cargando}
-                    onChange={event =>
+                    {...describirCampo('confirmar-contrasena')}
+                    onChange={event => {
                       setConfirmacion(event.target.value)
-                    }
+                      limpiarError('confirmar-contrasena')
+                      setError('')
+                    }}
                   />
 
                 </div>
 
+                <ErrorCampo campo="confirmar-contrasena" mensaje={errores['confirmar-contrasena']} />
               </div>
 
-              <p
-                style={{
-                  fontSize: '12px',
-                  color: '#8175a0',
-                  lineHeight: 1.6,
-                }}
-              >
+              <p id="requisitos-nueva-contrasena" className="ayuda-campo">
                 Utiliza al menos 8 caracteres,
                 una mayúscula, una minúscula
                 y un número.
@@ -478,14 +489,7 @@ function RecuperarContrasenaPage() {
 
           {error && (
 
-            <p
-              role="alert"
-              style={{
-                color: '#c62828',
-                fontSize: '14px',
-                marginTop: '16px',
-              }}
-            >
+            <p role="alert" className="aviso-error">
               {error}
             </p>
 

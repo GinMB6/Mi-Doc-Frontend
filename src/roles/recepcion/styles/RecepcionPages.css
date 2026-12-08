@@ -237,9 +237,17 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  border: 1px solid #e4dce9;
+  border: 1px solid var(--borde-control);
   border-radius: 9px;
-  color: #95869e;
+  color: var(--texto-secundario);
+}
+
+.recepcion-list-search:focus-within {
+  box-shadow: 0 0 0 2px var(--color-foco);
+}
+
+.recepcion-list-search:has([aria-invalid='true']) {
+  border-color: var(--color-error);
 }
 
 .recepcion-list-search input {
@@ -248,7 +256,7 @@
   border: 0;
   outline: 0;
   background: transparent;
-  font-size: 11px;
+  font-size: 1rem;
 }
 
 .recepcion-table-wrapper {
@@ -315,21 +323,8 @@
 
 /* MODAL CLIENTE */
 
-.recepcion-modal-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  padding: 20px;
-  display: grid;
-  place-items: center;
-  background: rgba(35, 25, 43, 0.42);
-}
-
 .recepcion-modal {
   width: min(620px, 100%);
-  max-height: 90vh;
-  overflow-y: auto;
-  padding: 23px;
   border-radius: 17px;
   background: #fff;
 }
@@ -343,29 +338,33 @@
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
+  gap: 0.75rem;
 }
 
 .recepcion-modal-heading span {
   color: #7a3dba;
-  font-size: 9px;
+  font-size: 0.875rem;
   font-weight: 800;
   text-transform: uppercase;
 }
 
 .recepcion-modal-heading h2 {
   margin: 4px 0;
-  font-size: 19px;
+  font-size: 1.375rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
 }
 
 .recepcion-modal-heading p {
   margin: 0;
-  color: #978a9f;
-  font-size: 10px;
+  color: var(--texto-secundario);
+  font-size: 0.875rem;
+  line-height: 1.5;
 }
 
 .recepcion-modal-heading > button {
-  width: 34px;
-  height: 34px;
+  flex: 0 0 2.75rem;
+  height: 2.75rem;
   display: grid;
   place-items: center;
   border: 1px solid #e8e0ec;
@@ -398,14 +397,16 @@
 }
 
 .recepcion-client-info span {
-  color: #96899e;
-  font-size: 8px;
+  color: var(--texto-secundario);
+  font-size: 0.875rem;
 }
 
 .recepcion-client-info strong {
   margin-top: 3px;
   color: #493b51;
-  font-size: 10px;
+  font-size: 1rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .recepcion-subheading {
@@ -537,13 +538,32 @@
 .recepcion-consultas-toolbar {
   margin-bottom: 18px;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 12px;
 }
 
+.recepcion-busqueda-dni {
+  flex: 1 1 13rem;
+  min-width: 0;
+}
+
+.recepcion-busqueda-dni label {
+  display: block;
+  margin-bottom: 0.375rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.recepcion-busqueda-dni + button,
+.recepcion-busqueda-dni ~ .recepcion-filter-group {
+  margin-top: 1.5rem;
+}
+
 .recepcion-filter-group {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -554,12 +574,13 @@
   background: #fff;
   color: #685b71;
   outline: none;
-  font-size: 9px;
+  font-size: 0.875rem;
   cursor: pointer;
 }
 
 .recepcion-filter-group select:focus {
-  border-color: #9562c9;
+  outline: 2px solid var(--color-foco);
+  outline-offset: 2px;
 }
 
 .recepcion-actions {
@@ -655,13 +676,15 @@
 
 .recepcion-detail-grid > div > span:first-child {
   margin-bottom: 4px;
-  color: #998ca0;
-  font-size: 8px;
+  color: var(--texto-secundario);
+  font-size: 0.875rem;
 }
 
 .recepcion-detail-grid > div > strong {
   color: #493c51;
-  font-size: 10px;
+  font-size: 1rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .recepcion-modal.small {
@@ -669,6 +692,7 @@
 }
 
 .recepcion-modal-primary {
+  min-height: 2.75rem;
   padding: 10px 14px;
   display: flex;
   align-items: center;
@@ -678,7 +702,7 @@
   border-radius: 8px;
   background: #7438b6;
   color: #fff;
-  font-size: 9px;
+  font-size: 0.875rem;
   font-weight: 800;
   cursor: pointer;
 }
@@ -701,7 +725,7 @@
 .recepcion-payment-confirm p {
   margin: 0;
   color: #62546a;
-  font-size: 10px;
+  font-size: 0.9375rem;
   line-height: 1.6;
 }
 
@@ -710,25 +734,30 @@
   padding: 10px;
   border-radius: 8px;
   background: #fff6df;
-  color: #8d6819;
-  font-size: 8px;
+  color: #725110;
+  font-size: 0.875rem;
   line-height: 1.5;
 }
 
 .recepcion-modal-actions {
-  margin-top: 18px;
+  margin-top: 1rem;
+  padding-top: 0.75rem;
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
+  border-top: 1px solid #eee8f1;
+  background: #fff;
 }
 
 .recepcion-secondary-button {
+  min-height: 2.75rem;
   padding: 10px 14px;
   border: 1px solid #e1d8e6;
   border-radius: 8px;
   background: #fff;
   color: #776a7f;
-  font-size: 9px;
+  font-size: 0.875rem;
   font-weight: 700;
   cursor: pointer;
 }

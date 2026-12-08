@@ -1,3 +1,4 @@
+import { useHoraActual } from '../../../ui/useHoraActual'
 import { useEffect, useState } from 'react'
 import {
   ArrowLeft,
@@ -35,10 +36,14 @@ import type {
   HorarioDisponible,
 } from '../../../services/promotorService'
 
+import { ApiError } from '../../../services/api'
+import ErrorCampo from '../../../ui/ErrorCampo'
+import { enfocarElemento, useErroresCampos } from '../../../ui/useErroresCampos'
 import '../styles/ClienteDisponibilidadPage.css'
 import '../styles/ClienteConsultasPage.css'
 
 function ClienteDisponibilidadPage() {
+  const horaActual = useHoraActual()
   const navigate = useNavigate()
   const [params] = useSearchParams()
 
@@ -92,6 +97,12 @@ function ClienteDisponibilidadPage() {
 
   const [error, setError] =
     useState('')
+
+  const [falloConfirmacion, establecerFalloConfirmacion] =
+    useState<{ mensaje: string; requiereActualizarHorarios: boolean } | null>(null)
+  const [errorBusqueda, establecerErrorBusqueda] = useState('')
+  const { errores, mostrarErrores, limpiarError, describirCampo } =
+    useErroresCampos<'cita-sede' | 'cita-especialidad' | 'cita-fecha'>()
 
   const [busquedaRealizada, setBusquedaRealizada] =
     useState(false)
@@ -252,7 +263,7 @@ function ClienteDisponibilidadPage() {
           consulta.estado_consulta === 'AGENDADA' &&
           consulta.reprogramaciones_restantes > 0 &&
           new Date(citaActual.fecha_inicio).getTime()
-            > Date.now()
+            > horaActual
         : consulta.estado_consulta === 'DISPONIBLE'
     )
   )
@@ -262,34 +273,24 @@ function ClienteDisponibilidadPage() {
     setSeleccion(null)
     setBusquedaRealizada(false)
     setMostrarConfirmacion(false)
+    establecerFalloConfirmacion(null)
+    establecerErrorBusqueda('')
     setError('')
   }
 
   async function buscarHorarios() {
+    if (cargando || !puedeGestionar || !consulta) return
     limpiarHorarios()
 
-    if (
-      !puedeGestionar ||
-      !consulta ||
-      !idSede ||
-      !idEspecialidad ||
-      !fecha
-    ) {
-      setError(
-        'Completa todos los datos solicitados.'
-      )
-      return
-    }
-
-    if (
-      fecha < fechaActualLima() ||
-      fecha > consulta.fecha_vencimiento.slice(0, 10)
-    ) {
-      setError(
-        'La fecha debe estar dentro de la vigencia de tu consulta.'
-      )
-      return
-    }
+    if (mostrarErrores({
+      'cita-sede': idSede ? undefined : 'Selecciona la sede de atención.',
+      'cita-especialidad': idSede && !idEspecialidad ? 'Selecciona la especialidad.' : undefined,
+      'cita-fecha': !fecha
+        ? 'Ingresa la fecha de atención.'
+        : fecha < fechaActualLima() || fecha > consulta.fecha_vencimiento.slice(0, 10)
+          ? 'Elige una fecha dentro de la vigencia de tu consulta.'
+          : undefined,
+    })) return
 
     setCargando(true)
 
@@ -311,12 +312,14 @@ function ClienteDisponibilidadPage() {
       )
 
       setBusquedaRealizada(true)
+      enfocarElemento('titulo-horarios-cita')
     } catch (e) {
-      setError(
+      establecerErrorBusqueda(
         e instanceof Error
           ? e.message
           : 'No se pudo consultar la disponibilidad.'
       )
+      enfocarElemento('error-buscar-horarios')
     } finally {
       setCargando(false)
     }
@@ -325,6 +328,7 @@ function ClienteDisponibilidadPage() {
   async function confirmarCita() {
     if (
       cargando ||
+      falloConfirmacion?.requiereActualizarHorarios ||
       !seleccion ||
       !consulta ||
       !puedeGestionar
@@ -332,7 +336,7 @@ function ClienteDisponibilidadPage() {
       return
     }
 
-    setError('')
+    establecerFalloConfirmacion(null)
     setCargando(true)
 
     try {
@@ -364,12 +368,13 @@ function ClienteDisponibilidadPage() {
 
       setConfirmada(true)
       setMostrarConfirmacion(false)
+      enfocarElemento('titulo-cita-confirmada')
     } catch (e) {
-      setError(
-        e instanceof Error
-          ? e.message
-          : 'No se pudo confirmar la cita.'
-      )
+      establecerFalloConfirmacion({
+        mensaje: e instanceof Error ? e.message : 'No se pudo confirmar la cita.',
+        requiereActualizarHorarios: e instanceof ApiError && e.status === 409,
+      })
+      enfocarElemento('error-confirmar-cita', 'center')
     } finally {
       setCargando(false)
     }
@@ -384,7 +389,7 @@ function ClienteDisponibilidadPage() {
               <CheckCircle2 size={34} />
             </div>
 
-            <h1>
+            <h1 id="titulo-cita-confirmada" tabIndex={-1}>
               {esReprogramacion
                 ? '¡Cita reprogramada!'
                 : '¡Cita agendada!'}
@@ -683,12 +688,14 @@ function ClienteDisponibilidadPage() {
           <article className="consulta-card">
             <h2>2. Selecciona sede y especialidad</h2>
 
-            <div className="consulta-information-grid">
-              <label>
-                Sede
+            <div className="consulta-information-grid agenda-filtros">
+              <div>
+                <label htmlFor="cita-sede">Sede</label>
 
                 <select
+                  id="cita-sede"
                   value={idSede}
+                  {...describirCampo('cita-sede')}
                   disabled={
                     esReprogramacion || cargando
                   }
@@ -696,6 +703,8 @@ function ClienteDisponibilidadPage() {
                     setIdSede(Number(e.target.value))
                     setIdEspecialidad(0)
                     setEspecialidades([])
+                    limpiarError('cita-sede')
+                    limpiarError('cita-especialidad')
                     limpiarHorarios()
                   }}
                 >
@@ -712,13 +721,16 @@ function ClienteDisponibilidadPage() {
                     </option>
                   ))}
                 </select>
-              </label>
+                <ErrorCampo campo="cita-sede" mensaje={errores['cita-sede']} />
+              </div>
 
-              <label>
-                Especialidad
+              <div>
+                <label htmlFor="cita-especialidad">Especialidad</label>
 
                 <select
+                  id="cita-especialidad"
                   value={idEspecialidad}
+                  {...describirCampo('cita-especialidad')}
                   disabled={
                     !idSede ||
                     esReprogramacion ||
@@ -728,6 +740,7 @@ function ClienteDisponibilidadPage() {
                     setIdEspecialidad(
                       Number(e.target.value)
                     )
+                    limpiarError('cita-especialidad')
                     limpiarHorarios()
                   }}
                 >
@@ -744,13 +757,16 @@ function ClienteDisponibilidadPage() {
                     </option>
                   ))}
                 </select>
-              </label>
+                <ErrorCampo campo="cita-especialidad" mensaje={errores['cita-especialidad']} />
+              </div>
 
-              <label>
-                Fecha de atención
+              <div>
+                <label htmlFor="cita-fecha">Fecha de atención</label>
 
                 <input
+                  id="cita-fecha"
                   type="date"
+                  {...describirCampo('cita-fecha')}
                   value={fecha}
                   min={fechaActualLima()}
                   max={
@@ -760,10 +776,12 @@ function ClienteDisponibilidadPage() {
                   disabled={cargando}
                   onChange={(e) => {
                     setFecha(e.target.value)
+                    limpiarError('cita-fecha')
                     limpiarHorarios()
                   }}
                 />
-              </label>
+                <ErrorCampo campo="cita-fecha" mensaje={errores['cita-fecha']} />
+              </div>
             </div>
 
             {esReprogramacion && (
@@ -773,19 +791,21 @@ function ClienteDisponibilidadPage() {
               </p>
             )}
 
+            {errorBusqueda && (
+              <p id="error-buscar-horarios" className="aviso-error" role="alert" tabIndex={-1}>
+                {errorBusqueda}
+              </p>
+            )}
+
             <div className="consulta-actions">
               <button
                 type="button"
                 className="consulta-primary-button"
-                disabled={
-                  cargando ||
-                  !idSede ||
-                  !idEspecialidad
-                }
+                disabled={cargando}
                 onClick={buscarHorarios}
               >
                 <Search size={17} />
-                Buscar disponibilidad
+                {cargando ? 'Buscando…' : 'Buscar disponibilidad'}
               </button>
             </div>
           </article>
@@ -793,7 +813,7 @@ function ClienteDisponibilidadPage() {
 
         {busquedaRealizada && (
           <section className="consultas-list">
-            <h2>3. Selecciona médico y horario</h2>
+            <h2 id="titulo-horarios-cita" tabIndex={-1}>3. Selecciona médico y horario</h2>
 
             {doctores.every(
               (d) => d.horarios.length === 0
@@ -856,6 +876,7 @@ function ClienteDisponibilidadPage() {
                           })
 
                           setMostrarConfirmacion(false)
+                          if (!activo) establecerFalloConfirmacion(null)
                           setError('')
                         }}
                       >
@@ -977,17 +998,20 @@ function ClienteDisponibilidadPage() {
                   type="button"
                   className="consulta-primary-button"
                   disabled={cargando}
-                  onClick={() =>
+                  onClick={() => {
                     setMostrarConfirmacion(true)
-                  }
+                    enfocarElemento('titulo-confirmar-cita')
+                  }}
                 >
-                  Continuar
+                  Revisar cita
                 </button>
               </div>
             ) : (
-              <div className="consulta-message">
+              <div className="consulta-message consulta-confirmacion">
                 <div>
-                  <strong>Confirmar operación</strong>
+                  <h3 id="titulo-confirmar-cita" tabIndex={-1}>
+                    {esReprogramacion ? 'Confirmar reprogramación' : 'Confirmar cita'}
+                  </h3>
 
                   <p>
                     {esReprogramacion
@@ -995,38 +1019,49 @@ function ClienteDisponibilidadPage() {
                       : 'Se reservará el horario seleccionado para tu consulta.'}
                   </p>
 
-                  <p>
-                    Verifica los datos antes
-                    de confirmar.
-                  </p>
                 </div>
+
+                {falloConfirmacion && (
+                  <p id="error-confirmar-cita" className="aviso-error" role="alert" tabIndex={-1}>
+                    {falloConfirmacion.mensaje}
+                  </p>
+                )}
 
                 <div className="consulta-actions">
                   <button
                     type="button"
                     className="consulta-secondary-button"
                     disabled={cargando}
-                    onClick={() =>
+                    onClick={() => {
                       setMostrarConfirmacion(false)
-                    }
+                      if (!falloConfirmacion?.requiereActualizarHorarios) establecerFalloConfirmacion(null)
+                    }}
                   >
-                    Volver
+                    Volver al resumen
                   </button>
 
-                  <button
-                    type="button"
-                    className="consulta-primary-button"
-                    disabled={cargando}
-                    onClick={confirmarCita}
-                  >
-                    <CheckCircle2 size={17} />
-
-                    {cargando
-                      ? 'Procesando...'
-                      : esReprogramacion
-                        ? 'Confirmar reprogramación'
-                        : 'Confirmar cita'}
-                  </button>
+                  {falloConfirmacion?.requiereActualizarHorarios ? (
+                    <button
+                      type="button"
+                      className="consulta-primary-button"
+                      disabled={cargando}
+                      onClick={buscarHorarios}
+                    >
+                      Actualizar horarios
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="consulta-primary-button"
+                      disabled={cargando}
+                      onClick={confirmarCita}
+                    >
+                      <CheckCircle2 size={17} />
+                      {cargando
+                        ? 'Procesando…'
+                        : esReprogramacion ? 'Confirmar reprogramación' : 'Confirmar cita'}
+                    </button>
+                  )}
                 </div>
               </div>
             )}

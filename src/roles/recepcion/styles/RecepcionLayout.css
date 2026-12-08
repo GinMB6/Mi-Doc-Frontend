@@ -140,11 +140,16 @@
   }
 
   .recepcion-sidebar {
+    visibility: hidden;
     transform: translateX(-100%);
-    transition: transform 0.2s ease;
+    overflow-y: auto;
+    max-height: 100dvh;
+    overscroll-behavior: contain;
+    transition: transform var(--duracion-menu) ease;
   }
 
   .recepcion-sidebar.recepcion-sidebar-open {
+    visibility: visible;
     transform: translateX(0);
   }
 

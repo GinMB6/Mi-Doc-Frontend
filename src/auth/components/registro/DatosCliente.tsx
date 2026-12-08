@@ -8,74 +8,56 @@ import {
   UserRound,
 } from 'lucide-react'
 
-import type {
-  DatosClienteRegistro,
-} from '../../../types/registro'
+import { evaluarDatosCliente } from '../../../services/registroService'
+import type { DatosClienteRegistro } from '../../../types/registro'
+import ErrorCampo from '../../../ui/ErrorCampo'
+import { useErroresCampos } from '../../../ui/useErroresCampos'
+
+type Campo = 'registro-nombres' | 'registro-apellidos' | 'registro-telefono'
+  | 'registro-fecha' | 'registro-correo'
 
 interface DatosClienteProps {
   dni: string
+  borrador: DatosClienteRegistro | null
   onContinuar: (datos: DatosClienteRegistro) => void
-  onVolver: () => void
+  onVolver: (datos: DatosClienteRegistro) => void
 }
 
 function DatosCliente({
   dni,
+  borrador,
   onContinuar,
   onVolver,
 }: DatosClienteProps) {
-  const [nombres, setNombres] = useState('')
-  const [apellidos, setApellidos] = useState('')
-  const [telefono, setTelefono] = useState('')
-  const [correo, setCorreo] = useState('')
+  const [nombres, setNombres] = useState(borrador?.nombres ?? '')
+  const [apellidos, setApellidos] = useState(borrador?.apellidos ?? '')
+  const [telefono, setTelefono] = useState(borrador?.telefono ?? '')
+  const [correo, setCorreo] = useState(borrador?.correo ?? '')
   const [fechaNacimiento, setFechaNacimiento] =
-    useState('')
+    useState(borrador?.fechaNacimiento ?? '')
 
-  const [error, setError] = useState('')
+  const { errores, mostrarErrores, limpiarError, describirCampo } = useErroresCampos<Campo>()
+  const datos = { dni, nombres, apellidos, telefono, correo, fechaNacimiento }
 
   const continuar = (
     event: React.FormEvent<HTMLFormElement>
   ) => {
     event.preventDefault()
-    setError('')
+    const { datosNormalizados, errores: erroresValidacion } = evaluarDatosCliente(datos)
 
-    if (
-      !nombres.trim() ||
-      !apellidos.trim() ||
-      !telefono.trim() ||
-      !correo.trim() ||
-      !fechaNacimiento
-    ) {
-      setError(
-        'Completa todos los datos para continuar.'
-      )
-      return
-    }
+    if (mostrarErrores({
+      'registro-nombres': nombres.trim() ? erroresValidacion.nombres : 'Ingresa tus nombres.',
+      'registro-apellidos': apellidos.trim() ? erroresValidacion.apellidos : 'Ingresa tus apellidos.',
+      'registro-telefono': erroresValidacion.telefono
+        ? 'Ingresa un celular peruano de 9 dígitos que empiece con 9.'
+        : undefined,
+      'registro-fecha': fechaNacimiento
+        ? erroresValidacion.fechaNacimiento
+        : 'Ingresa tu fecha de nacimiento.',
+      'registro-correo': correo.trim() ? erroresValidacion.correo : 'Ingresa tu correo electrónico.',
+    })) return
 
-    if (telefono.length !== 9) {
-      setError(
-        'Ingresa un número de celular válido de 9 dígitos.'
-      )
-      return
-    }
-
-    const correoValido =
-      /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)
-
-    if (!correoValido) {
-      setError(
-        'Ingresa un correo electrónico válido.'
-      )
-      return
-    }
-
-    onContinuar({
-      dni,
-      nombres: nombres.trim(),
-      apellidos: apellidos.trim(),
-      telefono,
-      correo: correo.trim().toLowerCase(),
-      fechaNacimiento,
-    })
+    onContinuar(datosNormalizados)
   }
 
   return (
@@ -92,7 +74,7 @@ function DatosCliente({
       </div>
 
       <div className="register-heading">
-        <h1>Cuéntanos sobre ti</h1>
+        <h1 id="titulo-paso-registro" tabIndex={-1}>Cuéntanos sobre ti</h1>
 
         <p>
           No encontramos información previa asociada
@@ -104,14 +86,16 @@ function DatosCliente({
       <form
         className="register-form"
         onSubmit={continuar}
+        noValidate
       >
         <div className="register-form-group">
-          <label>DNI</label>
+          <label htmlFor="registro-dni-verificado">DNI</label>
 
           <div className="register-input register-input-disabled">
             <UserRound size={20} />
 
             <input
+              id="registro-dni-verificado"
               type="text"
               value={dni}
               disabled
@@ -130,16 +114,21 @@ function DatosCliente({
 
               <input
                 id="registro-nombres"
+                name="nombres"
                 type="text"
                 autoComplete="given-name"
                 placeholder="Tus nombres"
                 value={nombres}
+                required
+                maxLength={100}
+                {...describirCampo('registro-nombres')}
                 onChange={(event) => {
                   setNombres(event.target.value)
-                  setError('')
+                  limpiarError('registro-nombres')
                 }}
               />
             </div>
+            <ErrorCampo campo="registro-nombres" mensaje={errores['registro-nombres']} />
           </div>
 
           <div className="register-form-group">
@@ -152,16 +141,21 @@ function DatosCliente({
 
               <input
                 id="registro-apellidos"
+                name="apellidos"
                 type="text"
                 autoComplete="family-name"
                 placeholder="Tus apellidos"
                 value={apellidos}
+                required
+                maxLength={100}
+                {...describirCampo('registro-apellidos')}
                 onChange={(event) => {
                   setApellidos(event.target.value)
-                  setError('')
+                  limpiarError('registro-apellidos')
                 }}
               />
             </div>
+            <ErrorCampo campo="registro-apellidos" mensaje={errores['registro-apellidos']} />
           </div>
         </div>
 
@@ -176,20 +170,24 @@ function DatosCliente({
 
               <input
                 id="registro-telefono"
+                name="telefono"
                 type="tel"
                 inputMode="numeric"
                 autoComplete="tel"
                 maxLength={9}
                 placeholder="987654321"
                 value={telefono}
+                required
+                {...describirCampo('registro-telefono')}
                 onChange={(event) => {
                   setTelefono(
                     event.target.value.replace(/\D/g, '')
                   )
-                  setError('')
+                  limpiarError('registro-telefono')
                 }}
               />
             </div>
+            <ErrorCampo campo="registro-telefono" mensaje={errores['registro-telefono']} />
           </div>
 
           <div className="register-form-group">
@@ -202,14 +200,19 @@ function DatosCliente({
 
               <input
                 id="registro-fecha"
+                name="fechaNacimiento"
                 type="date"
+                autoComplete="bday"
                 value={fechaNacimiento}
+                required
+                {...describirCampo('registro-fecha')}
                 onChange={(event) => {
                   setFechaNacimiento(event.target.value)
-                  setError('')
+                  limpiarError('registro-fecha')
                 }}
               />
             </div>
+            <ErrorCampo campo="registro-fecha" mensaje={errores['registro-fecha']} />
           </div>
         </div>
 
@@ -223,29 +226,28 @@ function DatosCliente({
 
             <input
               id="registro-correo"
+              name="correo"
               type="email"
               autoComplete="email"
               placeholder="correo@ejemplo.com"
               value={correo}
+              required
+              maxLength={254}
+              {...describirCampo('registro-correo')}
               onChange={(event) => {
                 setCorreo(event.target.value)
-                setError('')
+                limpiarError('registro-correo')
               }}
             />
           </div>
+          <ErrorCampo campo="registro-correo" mensaje={errores['registro-correo']} />
         </div>
-
-        {error && (
-          <p className="register-error">
-            {error}
-          </p>
-        )}
 
         <div className="register-actions">
           <button
             type="button"
             className="register-secondary"
-            onClick={onVolver}
+            onClick={() => onVolver(datos)}
           >
             <ArrowLeft size={18} />
             Volver

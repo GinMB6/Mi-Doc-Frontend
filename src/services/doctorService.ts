@@ -126,10 +126,10 @@ export function obtenerInicioCita(cita: CitaDoctor) {
   return new Date(`${cita.fecha}T${cita.hora}-05:00`)
 }
 
-export function puedeRegistrarResultado(cita: CitaDoctor) {
+export function puedeRegistrarResultado(cita: CitaDoctor, instante = Date.now()) {
   return (
     cita.estado === 'AGENDADA' &&
-    obtenerInicioCita(cita).getTime() <= Date.now()
+    obtenerInicioCita(cita).getTime() <= instante
   )
 }
 

@@ -298,9 +298,9 @@
 .consulta-message p {
   margin: 4px 0 0;
 
-  color: #9a91a6;
+  color: var(--texto-secundario);
 
-  font-size: 9px;
+  font-size: 0.875rem;
   line-height: 1.5;
 }
 
@@ -308,24 +308,25 @@
   flex-shrink: 0;
 
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 
 .consulta-primary-button,
 .consulta-secondary-button {
-  min-height: 38px;
+  min-height: 2.75rem;
 
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
 
-  padding: 0 14px;
+  padding: 0.5rem 0.875rem;
 
   border-radius: 10px;
 
-  font-size: 9px;
+  font-size: 0.875rem;
   font-weight: 800;
 }
 
@@ -338,6 +339,27 @@
 
 .consulta-primary-button:hover {
   background: #642aa8;
+}
+
+.consulta-actions button:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.consulta-confirmacion {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.75rem;
+}
+
+.consulta-confirmacion h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.consulta-confirmacion > .aviso-error {
+  margin: 0;
+  color: var(--color-error);
 }
 
 .consulta-secondary-button {

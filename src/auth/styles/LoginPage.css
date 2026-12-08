@@ -17,7 +17,7 @@
   --border: #e3dcf0;
   --white: #ffffff;
 
-  font-family: 'Inter', sans-serif;
+  font-family: 'Inter', system-ui, sans-serif;
 }
 
 * {
@@ -28,7 +28,6 @@ html,
 body,
 #root {
   width: 100%;
-  min-width: 320px;
   min-height: 100%;
   margin: 0;
 }
@@ -61,7 +60,8 @@ button {
 
 .login-page {
   width: 100%;
-  height: 100vh;
+  min-height: 100vh;
+  min-height: 100svh;
   display: grid;
   grid-template-columns: 46% 54%;
   overflow: hidden;
@@ -74,7 +74,7 @@ button {
 
 .login-panel {
   position: relative;
-  height: 100vh;
+  min-height: inherit;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -223,21 +223,25 @@ button {
 
 .password-label {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 15px;
+  gap: 0.125rem 0.75rem;
 }
 
 .forgot-password {
-  padding: 0;
+  min-height: 2.5rem;
+  padding: 0.25rem 0.125rem;
 
   border: none;
 
   background: transparent;
   color: var(--purple-600);
 
-  font-size: 12px;
+  font-size: 0.875rem;
   font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
 }
 
 .forgot-password:hover {
@@ -258,11 +262,11 @@ button {
 
   padding: 0 15px;
 
-  border: 1.5px solid var(--border);
+  border: 1.5px solid var(--borde-control);
   border-radius: 13px;
 
   background: #ffffff;
-  color: #8e82ab;
+  color: var(--texto-secundario);
 
   transition:
     border-color 0.2s ease,
@@ -270,8 +274,16 @@ button {
 }
 
 .input-container:focus-within {
-  border-color: var(--purple-500);
-  box-shadow: 0 0 0 4px rgba(141, 76, 219, 0.1);
+  border-color: var(--color-foco);
+  box-shadow: 0 0 0 1px var(--color-foco);
+}
+
+.input-container:has([aria-invalid='true']) {
+  border-color: var(--color-error);
+}
+
+.input-container:has([aria-invalid='true']):focus-within {
+  box-shadow: 0 0 0 1px var(--color-error);
 }
 
 .input-container input {
@@ -286,16 +298,16 @@ button {
   background: transparent;
   color: var(--text-primary);
 
-  font-size: 14px;
+  font-size: 1rem;
 }
 
 .input-container input::placeholder {
-  color: #aaa2bc;
+  color: var(--texto-secundario);
 }
 
 .password-toggle {
-  width: 34px;
-  height: 34px;
+  flex: 0 0 2.5rem;
+  height: 2.5rem;
 
   display: flex;
   align-items: center;
@@ -520,7 +532,7 @@ button {
   position: relative;
 
   width: 100%;
-  height: 100vh;
+  min-height: inherit;
 
   display: flex;
   align-items: center;
@@ -537,7 +549,7 @@ button {
       rgba(77, 34, 126, 0.66) 38%,
       rgba(91, 43, 145, 0.28) 100%
     ),
-    url('../../assets/images/doctora-midoc.png');
+    url('../../assets/images/doctora-midoc.webp');
 
   background-size: cover;
   background-position: center;
@@ -736,7 +748,8 @@ button {
 
   .input-container,
   .login-button {
-    height: 47px;
+    min-height: 3rem;
+    height: auto;
   }
 
   .register-section {

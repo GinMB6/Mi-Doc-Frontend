@@ -21,16 +21,11 @@ import type {
   DoctorDisponible,
 } from '../../../services/promotorService'
 
+import { ApiError } from '../../../services/api'
+import { fechaActualLima } from '../../../services/clienteService'
+import ErrorCampo from '../../../ui/ErrorCampo'
+import { enfocarElemento, useErroresCampos } from '../../../ui/useErroresCampos'
 import '../styles/PromotorPages.css'
-
-function fechaLima() {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/Lima',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date())
-}
 
 function PromotorAgendamientoPage() {
   const navigate = useNavigate()
@@ -58,7 +53,7 @@ function PromotorAgendamientoPage() {
   const [idEspecialidad, setIdEspecialidad] =
     useState(0)
 
-  const [fecha, setFecha] = useState(fechaLima)
+  const [fecha, setFecha] = useState(fechaActualLima)
 
   const [seleccion, setSeleccion] = useState<{
     idDoctor: number
@@ -69,6 +64,11 @@ function PromotorAgendamientoPage() {
 
   const [cargando, setCargando] = useState(false)
   const [error, setError] = useState('')
+  const [errorHorarios, establecerErrorHorarios] = useState('')
+  const [falloConfirmacion, establecerFalloConfirmacion] =
+    useState<{ mensaje: string; requiereActualizarHorarios: boolean } | null>(null)
+  const { errores, mostrarErrores, limpiarError, describirCampo } =
+    useErroresCampos<'agenda-promotor-dni' | 'agenda-promotor-sede' | 'agenda-promotor-especialidad' | 'agenda-promotor-fecha'>()
   const [mensaje, setMensaje] = useState('')
   const [busquedaRealizada, setBusquedaRealizada] =
     useState(false)
@@ -114,17 +114,19 @@ function PromotorAgendamientoPage() {
     setDoctores([])
     setSeleccion(null)
     setBusquedaRealizada(false)
+    establecerErrorHorarios('')
+    establecerFalloConfirmacion(null)
   }
 
   async function buscarCliente() {
+    if (cargando) return
     setError('')
     setCliente(null)
     limpiarHorarios()
 
-    if (!/^\d{8}$/.test(dni)) {
-      setError('Ingresa un DNI válido.')
-      return
-    }
+    if (mostrarErrores({
+      'agenda-promotor-dni': /^\d{8}$/.test(dni) ? undefined : 'Ingresa los 8 dígitos del DNI del cliente.',
+    })) return
 
     setCargando(true)
 
@@ -161,30 +163,18 @@ function PromotorAgendamientoPage() {
   )
 
   async function buscarHorarios() {
-    setError('')
+    if (cargando || !consulta) return
     limpiarHorarios()
 
-    if (
-      !consulta ||
-      !idSede ||
-      !idEspecialidad ||
-      !fecha
-    ) {
-      setError(
-        'Completa todos los datos del agendamiento.'
-      )
-      return
-    }
-
-    if (
-      fecha < fechaLima() ||
-      fecha > consulta.fecha_vencimiento.slice(0, 10)
-    ) {
-      setError(
-        'La fecha debe estar dentro de la vigencia de la consulta.'
-      )
-      return
-    }
+    if (mostrarErrores({
+      'agenda-promotor-sede': idSede ? undefined : 'Selecciona la sede de atención.',
+      'agenda-promotor-especialidad': idSede && !idEspecialidad ? 'Selecciona la especialidad.' : undefined,
+      'agenda-promotor-fecha': !fecha
+        ? 'Ingresa la fecha de atención.'
+        : fecha < fechaActualLima() || fecha > consulta.fecha_vencimiento.slice(0, 10)
+          ? 'Elige una fecha dentro de la vigencia de la consulta.'
+          : undefined,
+    })) return
 
     setCargando(true)
 
@@ -198,21 +188,23 @@ function PromotorAgendamientoPage() {
       )
 
       setBusquedaRealizada(true)
+      enfocarElemento('titulo-horarios-promotor')
     } catch (e) {
-      setError(
+      establecerErrorHorarios(
         e instanceof Error
           ? e.message
           : 'No se pudo obtener la disponibilidad.'
       )
+      enfocarElemento('error-horarios-promotor', 'center')
     } finally {
       setCargando(false)
     }
   }
 
   async function confirmarCita() {
-    if (!seleccion || !consulta || cargando) return
+    if (!seleccion || !consulta || cargando || falloConfirmacion?.requiereActualizarHorarios) return
 
-    setError('')
+    establecerFalloConfirmacion(null)
     setCargando(true)
 
     try {
@@ -235,12 +227,13 @@ function PromotorAgendamientoPage() {
       setMensaje(
         'La cita fue registrada correctamente.'
       )
+      enfocarElemento('titulo-cita-promotor')
     } catch (e) {
-      setError(
-        e instanceof Error
-          ? e.message
-          : 'No se pudo registrar la cita.'
-      )
+      establecerFalloConfirmacion({
+        mensaje: e instanceof Error ? e.message : 'No se pudo registrar la cita.',
+        requiereActualizarHorarios: e instanceof ApiError && e.status === 409,
+      })
+      enfocarElemento('error-cita-promotor', 'center')
     } finally {
       setCargando(false)
     }
@@ -255,7 +248,7 @@ function PromotorAgendamientoPage() {
               <CheckCircle2 size={34} />
             </div>
 
-            <h1>Cita agendada</h1>
+            <h1 id="titulo-cita-promotor" tabIndex={-1}>Cita agendada</h1>
             <p>{mensaje}</p>
             <p>Cita N.º {idCita}</p>
             <p>{seleccion?.nombreDoctor}</p>
@@ -323,24 +316,31 @@ function PromotorAgendamientoPage() {
 
           <form
             className="promotor-dni-search compact"
+            noValidate
             onSubmit={(e) => {
               e.preventDefault()
               void buscarCliente()
             }}
           >
             <input
+              id="agenda-promotor-dni"
+              name="dni"
               value={dni}
               maxLength={8}
               inputMode="numeric"
               placeholder="DNI del cliente"
               aria-label="DNI del cliente"
               disabled={cargando}
+              required
+              {...describirCampo('agenda-promotor-dni')}
               onChange={(e) => {
                 setDni(
                   e.target.value.replace(/\D/g, '')
                 )
                 setCliente(null)
                 setIdConsulta(0)
+                limpiarError('agenda-promotor-dni')
+                setError('')
                 limpiarHorarios()
               }}
             />
@@ -353,6 +353,7 @@ function PromotorAgendamientoPage() {
               Buscar cliente
             </button>
           </form>
+          <ErrorCampo campo="agenda-promotor-dni" mensaje={errores['agenda-promotor-dni']} />
 
           {cliente && (
             <div className="promotor-client-found">
@@ -436,16 +437,20 @@ function PromotorAgendamientoPage() {
               </div>
 
               <div className="promotor-form-grid">
-                <label>
-                  Sede
+                <div className="promotor-campo">
+                  <label htmlFor="agenda-promotor-sede">Sede</label>
 
                   <select
+                    id="agenda-promotor-sede"
                     value={idSede}
+                    {...describirCampo('agenda-promotor-sede')}
                     disabled={cargando}
                     onChange={(e) => {
                       setIdSede(Number(e.target.value))
                       setIdEspecialidad(0)
                       setEspecialidades([])
+                      limpiarError('agenda-promotor-sede')
+                      limpiarError('agenda-promotor-especialidad')
                       limpiarHorarios()
                     }}
                   >
@@ -462,18 +467,22 @@ function PromotorAgendamientoPage() {
                       </option>
                     ))}
                   </select>
-                </label>
+                  <ErrorCampo campo="agenda-promotor-sede" mensaje={errores['agenda-promotor-sede']} />
+                </div>
 
-                <label>
-                  Especialidad
+                <div className="promotor-campo">
+                  <label htmlFor="agenda-promotor-especialidad">Especialidad</label>
 
                   <select
+                    id="agenda-promotor-especialidad"
                     value={idEspecialidad}
+                    {...describirCampo('agenda-promotor-especialidad')}
                     disabled={!idSede || cargando}
                     onChange={(e) => {
                       setIdEspecialidad(
                         Number(e.target.value)
                       )
+                      limpiarError('agenda-promotor-especialidad')
                       limpiarHorarios()
                     }}
                   >
@@ -490,38 +499,43 @@ function PromotorAgendamientoPage() {
                       </option>
                     ))}
                   </select>
-                </label>
+                  <ErrorCampo campo="agenda-promotor-especialidad" mensaje={errores['agenda-promotor-especialidad']} />
+                </div>
 
-                <label>
-                  Fecha de atención
+                <div className="promotor-campo">
+                  <label htmlFor="agenda-promotor-fecha">Fecha de atención</label>
 
                   <input
+                    id="agenda-promotor-fecha"
                     type="date"
                     value={fecha}
-                    min={fechaLima()}
+                    {...describirCampo('agenda-promotor-fecha')}
+                    min={fechaActualLima()}
                     max={
                       consulta.fecha_vencimiento.slice(0, 10)
                     }
                     disabled={cargando}
                     onChange={(e) => {
                       setFecha(e.target.value)
+                      limpiarError('agenda-promotor-fecha')
                       limpiarHorarios()
                     }}
                   />
-                </label>
+                  <ErrorCampo campo="agenda-promotor-fecha" mensaje={errores['agenda-promotor-fecha']} />
+                </div>
               </div>
+
+              {errorHorarios && (
+                <p id="error-horarios-promotor" className="aviso-error" role="alert" tabIndex={-1}>{errorHorarios}</p>
+              )}
 
               <button
                 className="promotor-primary-button"
-                disabled={
-                  cargando ||
-                  !idSede ||
-                  !idEspecialidad
-                }
+                disabled={cargando}
                 onClick={buscarHorarios}
               >
                 <Search size={17} />
-                Buscar horarios
+                {cargando ? 'Buscando…' : 'Buscar horarios'}
               </button>
             </section>
 
@@ -529,7 +543,7 @@ function PromotorAgendamientoPage() {
               <section className="promotor-section-card">
                 <div className="promotor-section-heading">
                   <span>Paso 4</span>
-                  <h2>Horarios disponibles</h2>
+                  <h2 id="titulo-horarios-promotor" tabIndex={-1}>Horarios disponibles</h2>
                 </div>
 
                 {doctores.every(
@@ -574,7 +588,7 @@ function PromotorAgendamientoPage() {
                                 ? 'promotor-primary-button'
                                 : 'promotor-secondary-button'
                             }
-                            onClick={() =>
+                            onClick={() => {
                               setSeleccion({
                                 idDoctor: doctor.idDoctor,
                                 nombreDoctor:
@@ -582,7 +596,8 @@ function PromotorAgendamientoPage() {
                                 fechaInicio: h.fechaInicio,
                                 hora: h.hora,
                               })
-                            }
+                              if (!activo) establecerFalloConfirmacion(null)
+                            }}
                           >
                             {h.hora}
                           </button>
@@ -628,15 +643,23 @@ function PromotorAgendamientoPage() {
                   Consulta N.º {idConsulta}
                 </p>
 
+                {falloConfirmacion && (
+                  <p id="error-cita-promotor" className="aviso-error" role="alert" tabIndex={-1}>
+                    {falloConfirmacion.mensaje}
+                  </p>
+                )}
+
                 <button
                   className="promotor-primary-button large"
                   disabled={cargando}
-                  onClick={confirmarCita}
+                  onClick={falloConfirmacion?.requiereActualizarHorarios ? buscarHorarios : confirmarCita}
                 >
                   <CalendarPlus size={17} />
                   {cargando
-                    ? 'Registrando...'
-                    : 'Confirmar agendamiento'}
+                    ? 'Procesando…'
+                    : falloConfirmacion?.requiereActualizarHorarios
+                      ? 'Actualizar horarios'
+                      : 'Confirmar agendamiento'}
                 </button>
               </section>
             )}
