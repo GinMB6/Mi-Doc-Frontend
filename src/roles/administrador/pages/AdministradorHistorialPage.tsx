@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { obtenerSesion, apiGet } from '../../../services/api'
 import {
   History, Search, Eye, X, Wallet,
   CheckCircle2, CreditCard, Receipt,
@@ -31,7 +33,6 @@ import {
 import '../styles/AdministradorPages.css'
 
 function AdministradorHistorialPage() {
-  const [operaciones, setOperaciones] = useState<OperacionPago[]>([])
   const [busqueda, setBusqueda] = useState('')
   const [canal, setCanal] = useState('TODOS')
   const [medioPago, setMedioPago] = useState('TODOS')
@@ -44,33 +45,16 @@ function AdministradorHistorialPage() {
   const [cargandoVoucher, setCargandoVoucher] = useState(false)
   const [errorVoucher, setErrorVoucher] = useState('')
 
-  const [cargando, setCargando] = useState(true)
-  const [error, setError] = useState('')
-  const [revision, setRevision] = useState(0)
-
-  useEffect(() => {
-    let vigente = true
-
-    setCargando(true)
-    setError('')
-
-    historialService.listarPagos()
-      .then(datos => {
-        if (vigente) setOperaciones(datos)
-      })
-      .catch(e => {
-        if (vigente) {
-          setError(e instanceof Error
-            ? e.message
-            : 'No se pudo cargar el historial financiero.')
-        }
-      })
-      .finally(() => {
-        if (vigente) setCargando(false)
-      })
-
-    return () => { vigente = false }
-  }, [revision])
+  const usuario = obtenerSesion()?.usuario
+  const perfil = sessionStorage.getItem('midoc_perfil_activo')
+  const consulta = useQuery({
+    queryKey: ['midoc', usuario?.idUsuario, perfil, 'admin', 'historial-pagos'],
+    queryFn: () => apiGet<OperacionPago[]>('/api/admin/historial/pagos'),
+    enabled: Boolean(usuario),
+  })
+  const operaciones = consulta.data ?? []
+  const cargando = consulta.isPending
+  const error = consulta.data === undefined ? (consulta.error?.message ?? '') : ''
 
   const rangoInvalido = !!desde && !!hasta && desde > hasta
 
@@ -404,13 +388,17 @@ function AdministradorHistorialPage() {
           )}
 
           {cargando && <p role="status">Consultando operaciones...</p>}
+          {consulta.isFetching && !cargando && <p role="status">Actualizando operaciones...</p>}
+          {consulta.isRefetchError && consulta.data !== undefined && (
+            <p role="alert">No se pudo actualizar. Se muestran los últimos datos disponibles.</p>
+          )}
 
           {error && (
             <div role="alert">
               <p>{error}</p>
               <button
                 className="admin-secondary-button"
-                onClick={() => setRevision(actual => actual + 1)}
+                onClick={() => void consulta.refetch()}
               >
                 Intentar nuevamente
               </button>

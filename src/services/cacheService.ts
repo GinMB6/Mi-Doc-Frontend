@@ -1,4 +1,5 @@
 import { obtenerSesion } from './api'
+import { limpiarQueryCache } from './queryClient'
 
 // ==========================================
 // INTERFACES
@@ -35,6 +36,8 @@ export function limpiarCache(): void {
 
   cache.clear()
   pendientes.clear()
+
+  limpiarQueryCache()
 }
 
 // ==========================================

@@ -1,12 +1,11 @@
 import { api, apiGet, apiPost } from './api'
 
+import { queryClient } from './queryClient'
+import { obtenerSesion } from './api'
+
 import type { Rol } from './api'
 import type { CitaRecepcion } from './recepcionService'
 
-import {
-  obtenerConCache,
-  ejecutarSinCache,
-} from './cacheService'
 
 // ==========================================
 // INTERFACES
@@ -129,6 +128,27 @@ export interface ResultadoInvitacion {
 
 const BASE = '/api/admin'
 
+async function ejecutarCambio<T>(
+  solicitar: () => Promise<T>,
+  recursos: string[],
+): Promise<T> {
+  const id = obtenerSesion()?.usuario.idUsuario
+  const perfil = sessionStorage.getItem('midoc_perfil_activo')
+  if (!id) throw new Error('Debes iniciar sesión nuevamente.')
+  try {
+    return await solicitar()
+  } finally {
+    if (obtenerSesion()?.usuario.idUsuario === id &&
+        sessionStorage.getItem('midoc_perfil_activo') === perfil) {
+      void queryClient.invalidateQueries({
+        predicate: ({ queryKey: k }) =>
+          k[0] === 'midoc' && k[1] === id && k[2] === perfil &&
+          k[3] === 'admin' && recursos.includes(String(k[4])),
+      })
+    }
+  }
+}
+
 // ==========================================
 // SERVICIO ADMINISTRATIVO
 // ==========================================
@@ -140,12 +160,9 @@ export const administradorService = {
   // ========================================
 
   obtenerDashboard() {
-    return obtenerConCache(
-      'admin:dashboard',
-      () => apiGet<DashboardAdministrador>(
+    return apiGet<DashboardAdministrador>(
         `${BASE}/dashboard`
       )
-    )
   },
 
   // ========================================
@@ -153,20 +170,18 @@ export const administradorService = {
   // ========================================
 
   listarUsuarios() {
-    return obtenerConCache(
-      'admin:usuarios',
-      () => apiGet<UsuarioAdministrador[]>(
+    return apiGet<UsuarioAdministrador[]>(
         `${BASE}/usuarios`
       )
-    )
   },
 
   crearPersonal(datos: DatosPersonal) {
-    return ejecutarSinCache(
+    return ejecutarCambio(
       () => apiPost<ResultadoAdministrativo>(
         `${BASE}/personal`,
         datos
-      )
+      ),
+      ['usuarios', 'doctores', 'dashboard']
     )
   },
 
@@ -174,14 +189,15 @@ export const administradorService = {
     idUsuario: number,
     datos: EdicionPersonal
   ) {
-    return ejecutarSinCache(
+    return ejecutarCambio(
       () => api<ResultadoAdministrativo>(
         `${BASE}/personal/${idUsuario}`,
         {
           method: 'PUT',
           body: JSON.stringify(datos),
         }
-      )
+      ),
+      ['usuarios', 'doctores', 'historial-pagos']
     )
   },
 
@@ -189,14 +205,15 @@ export const administradorService = {
     idUsuario: number,
     activo: boolean
   ) {
-    return ejecutarSinCache(
+    return ejecutarCambio(
       () => api<ResultadoAdministrativo>(
         `${BASE}/personal/${idUsuario}/estado`,
         {
           method: 'PATCH',
           body: JSON.stringify({ activo }),
         }
-      )
+      ),
+      ['usuarios', 'doctores', 'dashboard']
     )
   },
 
@@ -205,12 +222,9 @@ export const administradorService = {
   // ========================================
 
   listarDoctores() {
-    return obtenerConCache(
-      'admin:doctores',
-      () => apiGet<DoctorAdministrador[]>(
+    return apiGet<DoctorAdministrador[]>(
         `${BASE}/doctores`
       )
-    )
   },
 
   // ========================================
@@ -218,20 +232,18 @@ export const administradorService = {
   // ========================================
 
   listarHorarios() {
-    return obtenerConCache(
-      'admin:horarios',
-      () => apiGet<HorarioAdministrador[]>(
+    return apiGet<HorarioAdministrador[]>(
         `${BASE}/horarios`
       )
-    )
   },
 
   crearHorario(datos: DatosHorario) {
-    return ejecutarSinCache(
+    return ejecutarCambio(
       () => apiPost<ResultadoAdministrativo>(
         `${BASE}/horarios`,
         datos
-      )
+      ),
+      ['horarios']
     )
   },
 
@@ -239,14 +251,15 @@ export const administradorService = {
     idHorario: number,
     datos: DatosHorario
   ) {
-    return ejecutarSinCache(
+    return ejecutarCambio(
       () => api<ResultadoAdministrativo>(
         `${BASE}/horarios/${idHorario}`,
         {
           method: 'PUT',
           body: JSON.stringify(datos),
         }
-      )
+      ),
+      ['horarios']
     )
   },
 
@@ -255,21 +268,15 @@ export const administradorService = {
   // ========================================
 
   listarEspecialidades() {
-    return obtenerConCache(
-      'admin:especialidades',
-      () => apiGet<EspecialidadAdministrador[]>(
+    return apiGet<EspecialidadAdministrador[]>(
         `${BASE}/especialidades`
       )
-    )
   },
 
   listarSedes() {
-    return obtenerConCache(
-      'admin:sedes',
-      () => apiGet<SedeAdministrador[]>(
+    return apiGet<SedeAdministrador[]>(
         `${BASE}/sedes`
       )
-    )
   },
 
   // ========================================
@@ -304,13 +311,14 @@ export const administradorService = {
     idUsuario: number,
     correo: string
   ) {
-    return ejecutarSinCache(
+    return ejecutarCambio(
       () => apiPost<ResultadoInvitacion>(
         `/api/cuentas/personal/${idUsuario}/invitar`,
         {
           correo: correo.trim().toLowerCase(),
         }
-      )
+      ),
+      ['usuarios']
     )
   },
 }

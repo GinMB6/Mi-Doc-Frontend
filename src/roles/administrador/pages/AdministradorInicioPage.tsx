@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import {
   Activity, ArrowRight, CalendarDays, History,
   ShieldCheck, Stethoscope, UserCog, Users,
@@ -6,49 +6,27 @@ import {
 import { useNavigate } from 'react-router-dom'
 
 import AdministradorLayout from '../components/AdministradorLayout'
-import { obtenerSesion } from '../../../services/api'
-import { administradorService } from '../../../services/administradorService'
+import { obtenerSesion, apiGet } from '../../../services/api'
 import type { DashboardAdministrador } from '../../../services/administradorService'
-import { limpiarCache } from '../../../services/cacheService'
 
 import '../styles/AdministradorPages.css'
 
 function AdministradorInicioPage() {
   const navigate = useNavigate()
 
-  const [dashboard, setDashboard] = useState<DashboardAdministrador | null>(null)
-  const [cargando, setCargando] = useState(true)
-  const [error, setError] = useState('')
-  const [revision, setRevision] = useState(0)
-
   const usuario = obtenerSesion()?.usuario
   const nombre = usuario?.nombres.split(' ')[0]
+  const perfil = sessionStorage.getItem('midoc_perfil_activo')
 
-  useEffect(() => {
-    let vigente = true
+  const consulta = useQuery({
+    queryKey: ['midoc', usuario?.idUsuario, perfil, 'admin', 'dashboard'],
+    queryFn: ({ signal }) => apiGet<DashboardAdministrador>('/api/admin/dashboard', signal),
+    enabled: Boolean(usuario),
+  })
 
-    setCargando(true)
-    setError('')
-
-    administradorService.obtenerDashboard()
-      .then(datos => {
-        if (vigente) {
-          setDashboard(datos)
-        }
-      })
-      .catch(e => {
-        if (vigente) {
-          setError(e instanceof Error
-            ? e.message
-            : 'No se pudo cargar el panel administrativo.')
-        }
-      })
-      .finally(() => {
-        if (vigente) setCargando(false)
-      })
-
-    return () => { vigente = false }
-  }, [revision])
+  const dashboard = consulta.data
+  const cargando = consulta.isFetching
+  const error = consulta.error?.message ?? ''
 
   const activos = dashboard?.usuariosActivos
   const doctoresActivos = dashboard?.doctoresActivos
@@ -163,10 +141,7 @@ function AdministradorInicioPage() {
 
             <button
               className="admin-text-button"
-              onClick={() => {
-                limpiarCache()
-                setRevision(actual => actual + 1)
-              }}
+              onClick={() => { void consulta.refetch() }}
             >
               Intentar nuevamente
             </button>
