@@ -1,4 +1,30 @@
-import { apiGet, apiPost } from './api'
+import { apiGet, apiPost, obtenerSesion } from './api'
+import { queryClient } from './queryClient'
+
+function clave() {
+  const sesion = obtenerSesion()
+  if (!sesion) throw new Error('Sesión no disponible.')
+  return ['doctor', sesion.usuario.idUsuario, sessionStorage.getItem('midoc_perfil_activo')] as const
+}
+
+function consultar<T>(ruta: string, vigencia: number): Promise<T> {
+  return queryClient.fetchQuery({
+    queryKey: [...clave(), ruta],
+    queryFn: ({ signal }) => apiGet<T>(ruta, signal),
+    staleTime: vigencia,
+  })
+}
+
+async function modificar<T>(operacion: () => Promise<T>): Promise<T> {
+  const contexto = clave()
+  await queryClient.cancelQueries({ queryKey: contexto })
+  try {
+    return await operacion()
+  } finally {
+    await queryClient.cancelQueries({ queryKey: contexto })
+    await queryClient.invalidateQueries({ queryKey: contexto, refetchType: 'none' })
+  }
+}
 
 export type EstadoCitaDoctor =
   | 'AGENDADA'
@@ -65,18 +91,14 @@ export const doctorService = {
     fecha?: string,
     estado?: EstadoCitaDoctor
   ) {
-    return apiGet<RespuestaAgendaDoctor>(
-      `${BASE}/agenda${generarFiltros(fecha, estado)}`
-    )
+    return consultar<RespuestaAgendaDoctor>(`${BASE}/agenda${generarFiltros(fecha, estado)}`, 10_000)
   },
 
   consultarCitas(
     fecha?: string,
     estado?: EstadoCitaDoctor
   ) {
-    return apiGet<RespuestaCitasDoctor>(
-      `${BASE}/citas${generarFiltros(fecha, estado)}`
-    )
+    return consultar<RespuestaCitasDoctor>(`${BASE}/citas${generarFiltros(fecha, estado)}`, 10_000)
   },
 
   async registrarResultado(
@@ -87,10 +109,10 @@ export const doctorService = {
       throw new Error('Identificador de cita inválido.')
     }
 
-    const resultado = await apiPost<RespuestaResultadoDoctor>(
+    const resultado = await modificar(() => apiPost<RespuestaResultadoDoctor>(
       `${BASE}/citas/${idCita}/resultado`,
       { estado }
-    )
+    ))
 
     if (!resultado.exito || !resultado.persistido) {
       throw new Error('No se pudo confirmar el registro del resultado.')

@@ -1,4 +1,30 @@
-import { apiGet, apiPost } from './api'
+import { apiGet, apiPost, obtenerSesion } from './api'
+import { queryClient } from './queryClient'
+
+function clave() {
+  const sesion = obtenerSesion()
+  if (!sesion) throw new Error('Sesión no disponible.')
+  return ['recepcion', sesion.usuario.idUsuario, sessionStorage.getItem('midoc_perfil_activo')] as const
+}
+
+function consultar<T>(ruta: string, vigencia: number): Promise<T> {
+  return queryClient.fetchQuery({
+    queryKey: [...clave(), ruta],
+    queryFn: ({ signal }) => apiGet<T>(ruta, signal),
+    staleTime: vigencia,
+  })
+}
+
+async function modificar<T>(operacion: () => Promise<T>): Promise<T> {
+  const contexto = clave()
+  await queryClient.cancelQueries({ queryKey: contexto })
+  try {
+    return await operacion()
+  } finally {
+    await queryClient.cancelQueries({ queryKey: contexto })
+    await queryClient.invalidateQueries({ queryKey: contexto, refetchType: 'none' })
+  }
+}
 
 import type {
   ResultadoCliente,
@@ -54,9 +80,7 @@ export const recepcionService = {
       )
     }
 
-    return apiGet<ResultadoClienteRecepcion>(
-      `${BASE}/clientes/${documento}`
-    )
+    return consultar<ResultadoClienteRecepcion>(`${BASE}/clientes/${documento}`, 10_000)
   },
 
   registrarCompra(
@@ -67,32 +91,28 @@ export const recepcionService = {
       throw new Error('Importe no permitido.')
     }
 
-    return apiPost<ResultadoCompra>(
+    return modificar(() => apiPost<ResultadoCompra>(
       `${BASE}/compras`,
       {
         idCliente,
         precio,
       }
-    )
+    ))
   },
 
   confirmarPago(idConsulta: number) {
-    return apiPost<ResultadoOperacion>(
+    return modificar(() => apiPost<ResultadoOperacion>(
       `${BASE}/consultas/${idConsulta}/confirmar-pago`,
       {}
-    )
+    ))
   },
 
   listarSedes() {
-    return apiGet<Sede[]>(
-      `${BASE}/sedes`
-    )
+    return consultar<Sede[]>(`${BASE}/sedes`, 300_000)
   },
 
   listarEspecialidades(idSede: number) {
-    return apiGet<Especialidad[]>(
-      `${BASE}/especialidades?idSede=${idSede}`
-    )
+    return consultar<Especialidad[]>(`${BASE}/especialidades?idSede=${idSede}`, 300_000)
   },
 
   obtenerDisponibilidad(
@@ -126,9 +146,7 @@ export const recepcionService = {
       )
     }
 
-    return apiGet<CitaRecepcion[]>(
-      `${BASE}/citas?${parametros}`
-    )
+    return consultar<CitaRecepcion[]>(`${BASE}/citas?${parametros}`, 10_000)
   },
 
   agendar(
@@ -136,14 +154,14 @@ export const recepcionService = {
     idDoctor: number,
     fechaInicio: string
   ) {
-    return apiPost<ResultadoOperacion>(
+    return modificar(() => apiPost<ResultadoOperacion>(
       `${BASE}/citas`,
       {
         idConsulta,
         idDoctor,
         fechaInicio,
       }
-    )
+    ))
   },
 
   reprogramar(
@@ -152,14 +170,14 @@ export const recepcionService = {
     causa: CausaCambio,
     motivo: string
   ) {
-    return apiPost<ResultadoOperacion>(
+    return modificar(() => apiPost<ResultadoOperacion>(
       `${BASE}/citas/${idCita}/reprogramar`,
       {
         fechaNueva,
         causa,
         motivo: motivo.trim(),
       }
-    )
+    ))
   },
 
   cancelar(
@@ -167,12 +185,12 @@ export const recepcionService = {
     causa: CausaCambio,
     motivo: string
   ) {
-    return apiPost<ResultadoOperacion>(
+    return modificar(() => apiPost<ResultadoOperacion>(
       `${BASE}/citas/${idCita}/cancelar`,
       {
         causa,
         motivo: motivo.trim(),
       }
-    )
+    ))
   },
 }

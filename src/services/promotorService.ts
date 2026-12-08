@@ -1,8 +1,34 @@
 import {
   apiGet,
+  obtenerSesion,
   apiPost,
   apiFormulario,
 } from './api'
+
+import { queryClient } from './queryClient'
+
+function clavePromotor() {
+  const sesion = obtenerSesion()
+  if (!sesion) throw new Error('Sesión no disponible.')
+  return ['promotor', sesion.usuario.idUsuario, sessionStorage.getItem('midoc_perfil_activo')] as const
+}
+
+function consultar<T>(ruta: string, vigencia: number): Promise<T> {
+  return queryClient.fetchQuery({
+    queryKey: [...clavePromotor(), ruta],
+    queryFn: ({ signal }) => apiGet<T>(ruta, signal),
+    staleTime: vigencia,
+  })
+}
+
+async function modificar<T>(operacion: () => Promise<T>): Promise<T> {
+  const clave = clavePromotor()
+  try {
+    return await operacion()
+  } finally {
+    await queryClient.invalidateQueries({ queryKey: clave, refetchType: 'none' })
+  }
+}
 
 export interface UsuarioCliente {
   id_usuario: number
@@ -98,8 +124,8 @@ export const promotorService = {
       throw new Error('Ingresa un DNI válido.')
     }
 
-    return apiGet<ResultadoCliente>(
-      `/api/promotor/clientes/${dni.trim()}`
+    return consultar<ResultadoCliente>(
+      `/api/promotor/clientes/${dni.trim()}`, 15_000
     )
   },
 
@@ -107,10 +133,10 @@ export const promotorService = {
     idCliente: number,
     precio: number
   ) {
-    return apiPost<ResultadoCompra>(
+    return modificar(() => apiPost<ResultadoCompra>(
       '/api/promotor/compras',
       { idCliente, precio }
-    )
+    ))
   },
 
   confirmarPago(
@@ -127,21 +153,21 @@ export const promotorService = {
 
     formulario.append('voucher', voucher)
 
-    return apiFormulario<ResultadoOperacion>(
+    return modificar(() => apiFormulario<ResultadoOperacion>(
       `/api/pagos/bcp/${idConsulta}`,
       formulario
-    )
+    ))
   },
 
   listarSedes() {
-    return apiGet<Sede[]>(
-      '/api/promotor/sedes'
+    return consultar<Sede[]>(
+      '/api/promotor/sedes', 300_000
     )
   },
 
   listarEspecialidades(idSede: number) {
-    return apiGet<Especialidad[]>(
-      `/api/promotor/especialidades?idSede=${idSede}`
+    return consultar<Especialidad[]>(
+      `/api/promotor/especialidades?idSede=${idSede}`, 300_000
     )
   },
 
@@ -166,14 +192,14 @@ export const promotorService = {
     idDoctor: number,
     fechaInicio: string
   ) {
-    return apiPost<ResultadoOperacion>(
+    return modificar(() => apiPost<ResultadoOperacion>(
       '/api/promotor/citas',
       {
         idConsulta,
         idDoctor,
         fechaInicio,
       }
-    )
+    ))
   },
 
   reprogramar(
@@ -181,23 +207,23 @@ export const promotorService = {
     fechaNueva: string,
     motivo: string
   ) {
-    return apiPost<ResultadoOperacion>(
+    return modificar(() => apiPost<ResultadoOperacion>(
       `/api/promotor/citas/${idCita}/reprogramar`,
       {
         fechaNueva,
         causa: 'CLIENTE',
         motivo,
       }
-    )
+    ))
   },
 
   cancelar(idCita: number, motivo: string) {
-    return apiPost<ResultadoOperacion>(
+    return modificar(() => apiPost<ResultadoOperacion>(
       `/api/promotor/citas/${idCita}/cancelar`,
       {
         causa: 'CLIENTE',
         motivo,
       }
-    )
+    ))
   },
 }
