@@ -1,4 +1,30 @@
-import { apiGet, apiPost } from './api'
+import { apiGet, apiPost, obtenerSesion } from './api'
+import { queryClient } from './queryClient'
+
+function clave() {
+  const sesion = obtenerSesion()
+  if (!sesion) throw new Error('Sesión no disponible.')
+  return ['cliente', sesion.usuario.idUsuario, sessionStorage.getItem('midoc_perfil_activo')] as const
+}
+
+function consultar<T>(ruta: string, vigencia: number): Promise<T> {
+  return queryClient.fetchQuery({
+    queryKey: [...clave(), ruta],
+    queryFn: ({ signal }) => apiGet<T>(ruta, signal),
+    staleTime: vigencia,
+  })
+}
+
+async function modificar<T>(operacion: () => Promise<T>): Promise<T> {
+  const contexto = clave()
+  await queryClient.cancelQueries({ queryKey: contexto })
+  try {
+    return await operacion()
+  } finally {
+    await queryClient.cancelQueries({ queryKey: contexto })
+    await queryClient.invalidateQueries({ queryKey: contexto, refetchType: 'none' })
+  }
+}
 
 import type {
   Consulta,
@@ -61,33 +87,23 @@ export interface CitaCliente {
 
 export const clienteService = {
   obtenerPerfil() {
-    return apiGet<PerfilCliente>(
-      '/api/cliente/perfil'
-    )
+    return consultar<PerfilCliente>('/api/cliente/perfil', 10_000)
   },
 
   listarConsultas() {
-    return apiGet<Consulta[]>(
-      '/api/cliente/consultas'
-    )
+    return consultar<Consulta[]>('/api/cliente/consultas', 10_000)
   },
 
   listarCitas() {
-    return apiGet<CitaCliente[]>(
-      '/api/cliente/citas'
-    )
+    return consultar<CitaCliente[]>('/api/cliente/citas', 10_000)
   },
 
   listarSedes() {
-    return apiGet<Sede[]>(
-      '/api/cliente/sedes'
-    )
+    return consultar<Sede[]>('/api/cliente/sedes', 300_000)
   },
 
   listarEspecialidades(idSede: number) {
-    return apiGet<Especialidad[]>(
-      `/api/cliente/especialidades?idSede=${idSede}`
-    )
+    return consultar<Especialidad[]>(`/api/cliente/especialidades?idSede=${idSede}`, 300_000)
   },
 
   obtenerDisponibilidad(
@@ -111,14 +127,14 @@ export const clienteService = {
     idDoctor: number,
     fechaInicio: string
   ) {
-    return apiPost<ResultadoOperacion>(
+    return modificar(() => apiPost<ResultadoOperacion>(
       '/api/cliente/citas',
       {
         idConsulta,
         idDoctor,
         fechaInicio,
       }
-    )
+    ))
   },
 
   reprogramar(
@@ -126,23 +142,23 @@ export const clienteService = {
     fechaNueva: string,
     motivo: string
   ) {
-    return apiPost<ResultadoOperacion>(
+    return modificar(() => apiPost<ResultadoOperacion>(
       `/api/cliente/citas/${idCita}/reprogramar`,
       {
         fechaNueva,
         motivo,
       }
-    )
+    ))
   },
 
   cancelar(
     idCita: number,
     motivo: string
   ) {
-    return apiPost<ResultadoOperacion>(
+    return modificar(() => apiPost<ResultadoOperacion>(
       `/api/cliente/citas/${idCita}/cancelar`,
       { motivo }
-    )
+    ))
   },
 }
 

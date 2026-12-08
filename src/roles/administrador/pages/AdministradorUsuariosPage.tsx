@@ -1,5 +1,6 @@
 import DialogoModal from '../../../ui/DialogoModal'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { FormEvent } from 'react'
 import {
   CheckCircle2, Eye, Search, UserCog,
@@ -8,8 +9,7 @@ import {
 } from 'lucide-react'
 
 import AdministradorLayout from '../components/AdministradorLayout'
-import { ApiError, obtenerSesion } from '../../../services/api'
-import { limpiarCache } from '../../../services/cacheService'
+import { ApiError, obtenerSesion, apiGet } from '../../../services/api'
 import type { Rol } from '../../../services/api'
 import { fechaActualLima } from '../../../services/clienteService'
 import ErrorCampo from '../../../ui/ErrorCampo'
@@ -57,9 +57,6 @@ function horarioInicial(): DatosHorario {
 type Modal = 'CREAR' | 'EDITAR' | 'DETALLE' | 'INVITAR' | 'HORARIO' | 'ESTADO' | null
 
 function AdministradorUsuariosPage() {
-  const [usuarios, setUsuarios] = useState<UsuarioAdministrador[]>([])
-  const [doctores, setDoctores] = useState<DoctorAdministrador[]>([])
-  const [horarios, setHorarios] = useState<HorarioAdministrador[]>([])
   const [especialidades, setEspecialidades] = useState<EspecialidadAdministrador[]>([])
   const [sedes, setSedes] = useState<SedeAdministrador[]>([])
 
@@ -76,56 +73,37 @@ function AdministradorUsuariosPage() {
   const [idHorario, setIdHorario] = useState<number | null>(null)
   const [correoInvitacion, setCorreoInvitacion] = useState('')
 
-  const [cargando, setCargando] = useState(true)
   const [procesando, setProcesando] = useState(false)
-  const [error, setError] = useState('')
+  const [errorLocal, setError] = useState('')
   const [errorModal, setErrorModal] = useState('')
   const { errores, mostrarErrores, limpiarError, describirCampo } =
     useErroresCampos<'admin-personal-dni' | 'admin-personal-correo'>()
   const [mensaje, setMensaje] = useState('')
-  const [revision, setRevision] = useState(0)
-
+  const queryClient = useQueryClient()
   const idActual = obtenerSesion()?.usuario.idUsuario
-
-  function recargar() {
-    setCargando(true)
-    setError('')
-    setRevision(actual => actual + 1)
-  }
-
-  useEffect(() => {
-    let vigente = true
-
-    const cargar = async () => {
-      const u = await servicio.listarUsuarios()
-      if (!vigente) return
-      setUsuarios(u)
-
-      if (seccion === 'HORARIOS') {
-        const [d, h] = await Promise.all([
-          servicio.listarDoctores(),
-          servicio.listarHorarios(),
-        ])
-        if (!vigente) return
-        setDoctores(d)
-        setHorarios(h)
-      }
-    }
-
-    cargar()
-      .catch(e => {
-        if (vigente) {
-          setError(e instanceof Error
-            ? e.message
-            : 'No se pudo cargar la información.')
-        }
-      })
-      .finally(() => {
-        if (vigente) setCargando(false)
-      })
-
-    return () => { vigente = false }
-  }, [revision, seccion])
+  const perfil = sessionStorage.getItem('midoc_perfil_activo')
+  const clave = ['midoc', idActual, perfil, 'admin']
+  const qUsuarios = useQuery({
+    queryKey: [...clave, 'usuarios'],
+    queryFn: ({ signal }) => apiGet<UsuarioAdministrador[]>('/api/admin/usuarios', signal),
+    enabled: Boolean(idActual),
+  })
+  const qDoctores = useQuery({
+    queryKey: [...clave, 'doctores'],
+    queryFn: ({ signal }) => apiGet<DoctorAdministrador[]>('/api/admin/doctores', signal),
+    enabled: Boolean(idActual) && seccion === 'HORARIOS',
+  })
+  const qHorarios = useQuery({
+    queryKey: [...clave, 'horarios'],
+    queryFn: ({ signal }) => apiGet<HorarioAdministrador[]>('/api/admin/horarios', signal),
+    enabled: Boolean(idActual) && seccion === 'HORARIOS',
+  })
+  const usuarios = qUsuarios.data ?? []
+  const doctores = qDoctores.data ?? []
+  const horarios = qHorarios.data ?? []
+  const cargando = qUsuarios.isLoading || (seccion === 'HORARIOS' && (qDoctores.isLoading || qHorarios.isLoading))
+  const error = errorLocal || qUsuarios.error?.message || (seccion === 'HORARIOS' ? qDoctores.error?.message || qHorarios.error?.message : '') || ''
+  const datosDisponibles = seccion === 'USUARIOS' ? qUsuarios.data !== undefined : qDoctores.data !== undefined && qHorarios.data !== undefined
 
   function abrirModal(tipo: Modal) {
     setErrorModal('')
@@ -154,8 +132,8 @@ function AdministradorUsuariosPage() {
     setError('')
     try {
       const [e, s] = await Promise.all([
-        servicio.listarEspecialidades(),
-        servicio.listarSedes(),
+        queryClient.fetchQuery({ queryKey: [...clave, 'especialidades'], queryFn: ({ signal }) => apiGet<EspecialidadAdministrador[]>('/api/admin/especialidades', signal) }),
+        queryClient.fetchQuery({ queryKey: [...clave, 'sedes'], queryFn: ({ signal }) => apiGet<SedeAdministrador[]>('/api/admin/sedes', signal) }),
       ])
       setEspecialidades(e)
       setSedes(s)
@@ -248,7 +226,6 @@ function AdministradorUsuariosPage() {
       setModal(null)
       setSeleccionado(null)
       setMensaje(confirmacion)
-      recargar()
     } catch (e) {
       if ((modal === 'CREAR' || modal === 'EDITAR') && identificarConflictoPersonal(e)) return
       setErrorModal(e instanceof Error ? e.message : 'No se pudo completar la operación.')
@@ -378,7 +355,7 @@ function AdministradorUsuariosPage() {
                 </div>
                 <div>
                   <span>{item.titulo}</span>
-                  <strong>{cargando || error ? '—' : item.valor}</strong>
+                  <strong>{!qUsuarios.data ? '—' : item.valor}</strong>
                 </div>
               </article>
             )
@@ -412,8 +389,8 @@ function AdministradorUsuariosPage() {
             <button
               className="admin-secondary-button"
               onClick={() => {
-                limpiarCache()
-                recargar()
+                setError('')
+                void queryClient.invalidateQueries({ queryKey: clave })
               }}
             >
               Intentar nuevamente
@@ -421,7 +398,7 @@ function AdministradorUsuariosPage() {
           </section>
         )}
 
-        {!cargando && !error && seccion === 'USUARIOS' && (
+        {datosDisponibles && seccion === 'USUARIOS' && (
           <section className="admin-section-card">
 
             <div className="admin-section-heading">
@@ -551,7 +528,7 @@ function AdministradorUsuariosPage() {
           </section>
         )}
 
-        {!cargando && !error && seccion === 'HORARIOS' && (
+        {datosDisponibles && seccion === 'HORARIOS' && (
           <section className="admin-section-card">
             <div className="admin-section-heading">
               <div>
