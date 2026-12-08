@@ -1,3 +1,4 @@
+import { useHoraActual } from '../../../ui/useHoraActual'
 import { useEffect, useState } from 'react'
 
 import {
@@ -31,6 +32,7 @@ import type {
 import '../styles/ClienteInicioPage.css'
 
 function ClienteInicioPage() {
+  const horaActual = useHoraActual()
   const navigate = useNavigate()
 
   const [perfil, setPerfil] =
@@ -128,7 +130,7 @@ function ClienteInicioPage() {
       (cita) =>
         cita.estado === 'AGENDADA' &&
         new Date(cita.fecha_inicio).getTime()
-          > Date.now()
+          > horaActual
     )
     .sort(
       (a, b) =>

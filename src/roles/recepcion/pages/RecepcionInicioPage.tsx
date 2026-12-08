@@ -39,11 +39,14 @@ function RecepcionInicioPage() {
     year: 'numeric',
   }).format(new Date())
 
-  useEffect(() => {
-    let vigente = true
-
+  function recargar() {
     setCargando(true)
     setError('')
+    setRevision(actual => actual + 1)
+  }
+
+  useEffect(() => {
+    let vigente = true
 
     recepcionService.listarCitas(hoy)
       .then(datos => {
@@ -200,7 +203,7 @@ function RecepcionInicioPage() {
             <button
               type="button"
               className="recepcion-primary-small"
-              onClick={() => setRevision(actual => actual + 1)}
+              onClick={() => recargar()}
             >
               Intentar nuevamente
             </button>

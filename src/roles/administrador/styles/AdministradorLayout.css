@@ -232,11 +232,16 @@
 
 @media (max-width: 800px) {
   .admin-sidebar {
+    visibility: hidden;
     transform: translateX(-100%);
-    transition: transform 0.2s ease;
+    overflow-y: auto;
+    max-height: 100dvh;
+    overscroll-behavior: contain;
+    transition: transform var(--duracion-menu) ease;
   }
 
   .admin-sidebar.open {
+    visibility: visible;
     transform: translateX(0);
   }
 

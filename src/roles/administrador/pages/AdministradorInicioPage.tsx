@@ -24,11 +24,14 @@ function AdministradorInicioPage() {
   const usuario = obtenerSesion()?.usuario
   const nombre = usuario?.nombres.split(' ')[0]
 
-  useEffect(() => {
-    let vigente = true
-
+  function recargar() {
     setCargando(true)
     setError('')
+    setRevision(actual => actual + 1)
+  }
+
+  useEffect(() => {
+    let vigente = true
 
     administradorService.obtenerDashboard()
       .then(datos => {
@@ -165,7 +168,7 @@ function AdministradorInicioPage() {
               className="admin-text-button"
               onClick={() => {
                 limpiarCache()
-                setRevision(actual => actual + 1)
+                recargar()
               }}
             >
               Intentar nuevamente

@@ -1,3 +1,4 @@
+import { useHoraActual } from '../../../ui/useHoraActual'
 import { useEffect, useState } from 'react'
 
 import {
@@ -39,6 +40,7 @@ const ESTADOS: Record<string, string> = {
 }
 
 function ClienteCitasPage() {
+  const horaActual = useHoraActual()
   const navigate = useNavigate()
 
   const [citas, setCitas] =
@@ -110,10 +112,10 @@ function ClienteCitasPage() {
       : 'Médico no registrado'
   }
 
-  function puedeGestionar(cita: CitaCliente) {
+  function puedeGestionar(cita: CitaCliente, instante = horaActual) {
     return (
       cita.estado === 'AGENDADA' &&
-      new Date(cita.fecha_inicio).getTime() > Date.now()
+      new Date(cita.fecha_inicio).getTime() > instante
     )
   }
 
@@ -127,7 +129,7 @@ function ClienteCitasPage() {
   async function confirmarCancelacion() {
     if (!citaCancelar || procesando) return
 
-    if (!puedeGestionar(citaCancelar)) {
+    if (!puedeGestionar(citaCancelar, Date.now())) {
       setError(
         'Esta cita ya no puede ser cancelada.'
       )

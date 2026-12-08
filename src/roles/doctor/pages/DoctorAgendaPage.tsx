@@ -27,12 +27,25 @@ function DoctorAgendaPage() {
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
 
-  useEffect(() => {
-    let vigente = true
-
+  function prepararCarga() {
     setCargando(true)
     setError('')
     setCitas([])
+  }
+
+  function recargar() {
+    prepararCarga()
+    setRevision(actual => actual + 1)
+  }
+
+  function cambiarFecha(nuevaFecha: string) {
+    if (!nuevaFecha || nuevaFecha === fecha) return
+    prepararCarga()
+    setFecha(nuevaFecha)
+  }
+
+  useEffect(() => {
+    let vigente = true
 
     doctorService.consultarAgenda(fecha)
       .then(respuesta => {
@@ -55,7 +68,7 @@ function DoctorAgendaPage() {
   function cambiarDia(dias: number) {
     const nuevaFecha = new Date(`${fecha}T12:00:00-05:00`)
     nuevaFecha.setUTCDate(nuevaFecha.getUTCDate() + dias)
-    setFecha(nuevaFecha.toISOString().slice(0, 10))
+    cambiarFecha(nuevaFecha.toISOString().slice(0, 10))
   }
 
   const fechaVisible = new Intl.DateTimeFormat('es-PE', {
@@ -127,14 +140,14 @@ function DoctorAgendaPage() {
               aria-label="Seleccionar fecha de agenda"
               value={fecha}
               onChange={e => {
-                if (e.target.value) setFecha(e.target.value)
+                cambiarFecha(e.target.value)
               }}
             />
 
             <button
               type="button"
               className="doctor-view-button"
-              onClick={() => setFecha(fechaActualLima())}
+              onClick={() => cambiarFecha(fechaActualLima())}
             >
               Hoy
             </button>
@@ -151,7 +164,7 @@ function DoctorAgendaPage() {
               <button
                 type="button"
                 className="doctor-view-button"
-                onClick={() => setRevision(actual => actual + 1)}
+                onClick={() => recargar()}
               >
                 Intentar nuevamente
               </button>

@@ -29,8 +29,13 @@ import type {
 import '../styles/ClienteConsultasPage.css'
 
 function ClienteConsultaDetallePage() {
-  const navigate = useNavigate()
   const { id } = useParams()
+  return <DetalleConsulta key={id} idConsulta={Number(id)} />
+}
+
+function DetalleConsulta({ idConsulta }: { idConsulta: number }) {
+  const navigate = useNavigate()
+  const idValido = Number.isSafeInteger(idConsulta) && idConsulta > 0
 
   const [consulta, setConsulta] =
     useState<Consulta | null>(null)
@@ -39,29 +44,14 @@ function ClienteConsultaDetallePage() {
     useState<CitaCliente[]>([])
 
   const [cargando, setCargando] =
-    useState(true)
+    useState(idValido)
 
   const [error, setError] =
-    useState('')
+    useState(idValido ? '' : 'La consulta indicada no es válida.')
 
   useEffect(() => {
+    if (!idValido) return
     let vigente = true
-
-    setCargando(true)
-    setError('')
-    setConsulta(null)
-    setCitas([])
-
-    const idConsulta = Number(id)
-
-    if (
-      !Number.isSafeInteger(idConsulta) ||
-      idConsulta <= 0
-    ) {
-      setError('La consulta indicada no es válida.')
-      setCargando(false)
-      return
-    }
 
     Promise.all([
       clienteService.listarConsultas(),
@@ -106,7 +96,7 @@ function ClienteConsultaDetallePage() {
     return () => {
       vigente = false
     }
-  }, [id])
+  }, [idConsulta, idValido])
 
   const citaActiva = citas.find(
     (c) => c.estado === 'AGENDADA'
