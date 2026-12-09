@@ -19,6 +19,8 @@ import {
   validarNuevaContrasena,
 } from '../../services/activacionService'
 
+import ErrorCampo from '../../ui/ErrorCampo'
+import { useErroresCampos } from '../../ui/useErroresCampos'
 import '../styles/LoginPage.css'
 
 function ActivarCuentaPage() {
@@ -33,6 +35,8 @@ function ActivarCuentaPage() {
   const [guardando, setGuardando] = useState(false)
   const [completado, setCompletado] = useState(false)
   const [error, setError] = useState('')
+  const { errores, mostrarErrores, limpiarError, describirCampo } =
+    useErroresCampos<'nueva-contrasena' | 'confirmar-contrasena'>()
 
   useEffect(() => {
     let activo = true
@@ -75,15 +79,12 @@ function ActivarCuentaPage() {
     const validacion =
       validarNuevaContrasena(contrasena)
 
-    if (validacion) {
-      setError(validacion)
-      return
-    }
-
-    if (contrasena !== confirmacion) {
-      setError('Las contraseñas no coinciden.')
-      return
-    }
+    if (mostrarErrores({
+      'nueva-contrasena': contrasena ? validacion ?? undefined : 'Ingresa una contraseña.',
+      'confirmar-contrasena': !confirmacion
+        ? 'Repite tu contraseña.'
+        : confirmacion !== contrasena ? 'Las contraseñas no coinciden.' : undefined,
+    })) return
 
     setGuardando(true)
 
@@ -188,6 +189,7 @@ function ActivarCuentaPage() {
             <form
               className="login-form"
               onSubmit={guardar}
+              noValidate
             >
 
               <div className="form-group">
@@ -202,6 +204,7 @@ function ActivarCuentaPage() {
 
                   <input
                     id="nueva-contrasena"
+                    name="contrasena"
                     type={mostrar ? 'text' : 'password'}
                     value={contrasena}
                     placeholder="Ingresa tu contraseña"
@@ -209,15 +212,21 @@ function ActivarCuentaPage() {
                     maxLength={72}
                     disabled={guardando}
                     required
-                    onChange={event =>
+                    {...describirCampo('nueva-contrasena', 'requisitos-nueva-contrasena')}
+                    onChange={event => {
                       setContrasena(event.target.value)
-                    }
+                      limpiarError('nueva-contrasena')
+                      limpiarError('confirmar-contrasena')
+                      setError('')
+                    }}
                   />
 
                   <button
                     type="button"
                     className="password-toggle"
-                    aria-label="Mostrar u ocultar contraseña"
+                    aria-label="Mostrar contraseñas"
+                    aria-pressed={mostrar}
+                    disabled={guardando}
                     onClick={() => setMostrar(!mostrar)}
                   >
                     {mostrar
@@ -226,6 +235,7 @@ function ActivarCuentaPage() {
                   </button>
 
                 </div>
+                <ErrorCampo campo="nueva-contrasena" mensaje={errores['nueva-contrasena']} />
               </div>
 
               <div className="form-group">
@@ -240,6 +250,7 @@ function ActivarCuentaPage() {
 
                   <input
                     id="confirmar-contrasena"
+                    name="confirmacion"
                     type={mostrar ? 'text' : 'password'}
                     value={confirmacion}
                     placeholder="Repite tu contraseña"
@@ -247,21 +258,19 @@ function ActivarCuentaPage() {
                     maxLength={72}
                     disabled={guardando}
                     required
-                    onChange={event =>
+                    {...describirCampo('confirmar-contrasena')}
+                    onChange={event => {
                       setConfirmacion(event.target.value)
-                    }
+                      limpiarError('confirmar-contrasena')
+                      setError('')
+                    }}
                   />
 
                 </div>
+                <ErrorCampo campo="confirmar-contrasena" mensaje={errores['confirmar-contrasena']} />
               </div>
 
-              <p
-                style={{
-                  fontSize: '12px',
-                  color: '#8175a0',
-                  lineHeight: 1.6,
-                }}
-              >
+              <p id="requisitos-nueva-contrasena" className="ayuda-campo">
                 Utiliza al menos 8 caracteres,
                 una mayúscula, una minúscula
                 y un número.
@@ -283,14 +292,7 @@ function ActivarCuentaPage() {
           )}
 
           {error && (
-            <p
-              role="alert"
-              style={{
-                color: '#c62828',
-                fontSize: '14px',
-                marginTop: '16px',
-              }}
-            >
+            <p role="alert" className="aviso-error">
               {error}
             </p>
           )}
