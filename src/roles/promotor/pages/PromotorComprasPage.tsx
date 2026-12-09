@@ -20,10 +20,15 @@ import {
 import type {
   ResultadoCliente,
 } from '../../../services/promotorService'
+import ErrorCampo from '../../../ui/ErrorCampo'
+import { enfocarElemento, useErroresCampos } from '../../../ui/useErroresCampos'
 
 import '../styles/PromotorPages.css'
 
 type EstadoPago = 'PAGADA' | 'PENDIENTE'
+type CampoCompra = 'compra-dni' | 'compra-operacion' | 'compra-voucher'
+const TIPOS_VOUCHER = ['image/jpeg', 'image/png', 'image/webp']
+const TAMANO_MAXIMO_VOUCHER = 5 * 1024 * 1024
 
 function PromotorComprasPage() {
   const navigate = useNavigate()
@@ -57,18 +62,22 @@ function PromotorComprasPage() {
     useState(false)
 
   const [error, setError] = useState('')
+  const [errorCompra, establecerErrorCompra] = useState('')
+  const { errores, mostrarErrores, limpiarError, describirCampo } =
+    useErroresCampos<CampoCompra>()
 
   const [pagoReal, setPagoReal] =
     useState<EstadoPago>('PENDIENTE')
 
   const buscarCliente = async () => {
+    if (cargando || idConsulta !== null) return
     setError('')
+    establecerErrorCompra('')
     setCliente(null)
 
-    if (!/^\d{8}$/.test(dni)) {
-      setError('Ingresa un DNI válido de 8 dígitos.')
-      return
-    }
+    if (mostrarErrores({
+      'compra-dni': /^\d{8}$/.test(dni) ? undefined : 'Ingresa los 8 dígitos del DNI del cliente.',
+    })) return
 
     setCargando(true)
 
@@ -91,26 +100,24 @@ function PromotorComprasPage() {
   const registrarCompra = async () => {
     if (!cliente || cargando) return
 
-    setError('')
+    establecerErrorCompra('')
+
+    const erroresPago: Partial<Record<CampoCompra, string>> = {}
 
     if (estadoPago === 'PAGADA') {
-      if (!/^[a-zA-Z0-9-]{1,50}$/.test(
-        numeroOperacion.trim()
-      )) {
-        setError('Ingresa un número de operación válido.')
-        return
+      if (!/^[a-zA-Z0-9-]{1,50}$/.test(numeroOperacion.trim())) {
+        erroresPago['compra-operacion'] = 'Ingresa el número de operación. Usa letras, números o guiones.'
       }
-
-      if (!voucher) {
-        setError('Debes adjuntar la fotografía del voucher.')
-        return
-      }
-
-      if (voucher.size > 5 * 1024 * 1024) {
-        setError('El voucher no debe superar los 5 MB.')
-        return
+      if (!voucher || voucher.size === 0) {
+        erroresPago['compra-voucher'] = 'Adjunta una foto del voucher que se pueda abrir.'
+      } else if (voucher.size > TAMANO_MAXIMO_VOUCHER) {
+        erroresPago['compra-voucher'] = 'El voucher debe pesar como máximo 5 MB.'
+      } else if (voucher.type && !TIPOS_VOUCHER.includes(voucher.type)) {
+        erroresPago['compra-voucher'] = 'Selecciona una imagen en formato JPG, PNG o WebP.'
       }
     }
+
+    if (mostrarErrores(erroresPago)) return
 
     setCargando(true)
 
@@ -149,11 +156,12 @@ function PromotorComprasPage() {
 
       setRegistrado(true)
     } catch (e) {
-      setError(
+      establecerErrorCompra(
         e instanceof Error
           ? e.message
           : 'No se pudo completar la compra.'
       )
+      enfocarElemento('error-registrar-compra', 'center')
     } finally {
       setCargando(false)
     }
@@ -170,6 +178,8 @@ function PromotorComprasPage() {
     setIdConsulta(null)
     setPagoReal('PENDIENTE')
     setError('')
+    establecerErrorCompra('')
+    mostrarErrores({})
   }
 
   if (registrado) {
@@ -250,31 +260,23 @@ function PromotorComprasPage() {
           </div>
         </section>
 
-        {error && (
-          <section
-            className="promotor-section-card"
-            role="alert"
-          >
-            <strong>{error}</strong>
-
-            {idConsulta && (
-              <p>
-                La consulta N.º {idConsulta} ya fue
-                registrada. Puedes reintentar la
-                confirmación del pago sin crear otra compra.
-              </p>
-            )}
-          </section>
-        )}
-
         <section className="promotor-section-card">
           <div className="promotor-section-heading">
             <span>Paso 1</span>
             <h2>Identificar cliente</h2>
           </div>
 
-          <div className="promotor-dni-search compact">
+          <form
+            className="promotor-dni-search compact"
+            noValidate
+            onSubmit={(evento) => {
+              evento.preventDefault()
+              void buscarCliente()
+            }}
+          >
             <input
+              id="compra-dni"
+              name="dni"
               type="text"
               inputMode="numeric"
               maxLength={8}
@@ -282,26 +284,31 @@ function PromotorComprasPage() {
               aria-label="DNI del cliente"
               value={dni}
               disabled={cargando || idConsulta !== null}
+              required
+              {...describirCampo('compra-dni')}
               onChange={(event) => {
                 setDni(
                   event.target.value.replace(/\D/g, '')
                 )
                 setCliente(null)
                 setError('')
+                limpiarError('compra-dni')
               }}
             />
 
             <button
-              type="button"
+              type="submit"
               disabled={cargando || idConsulta !== null}
-              onClick={buscarCliente}
             >
               <Search size={17} />
               {cargando && !cliente
                 ? 'Buscando...'
                 : 'Buscar cliente'}
             </button>
-          </div>
+          </form>
+
+          <ErrorCampo campo="compra-dni" mensaje={errores['compra-dni']} />
+          {error && <p className="aviso-error" role="alert">{error}</p>}
 
           {cliente && (
             <div className="promotor-client-found">
@@ -431,45 +438,55 @@ function PromotorComprasPage() {
                 </button>
               </div>
 
-              {estadoPago === 'PAGADA' && (
+              <div hidden={estadoPago !== 'PAGADA'}>
                 <div className="promotor-form-grid">
-                  <label>
-                    Número de operación *
-
+                  <div className="promotor-campo">
+                    <label htmlFor="compra-operacion">Número de operación</label>
                     <input
+                      id="compra-operacion"
                       type="text"
                       maxLength={50}
                       value={numeroOperacion}
                       disabled={cargando}
+                      required={estadoPago === 'PAGADA'}
+                      {...describirCampo('compra-operacion')}
                       placeholder="Número del voucher POS"
-                      onChange={(event) =>
+                      onChange={(event) => {
                         setNumeroOperacion(
                           event.target.value
                         )
-                      }
+                        limpiarError('compra-operacion')
+                        establecerErrorCompra('')
+                      }}
                     />
-                  </label>
+                    <ErrorCampo campo="compra-operacion" mensaje={errores['compra-operacion']} />
+                  </div>
 
-                  <label>
-                    Fotografía del voucher *
-
+                  <div className="promotor-campo">
+                    <label htmlFor="compra-voucher">Fotografía del voucher</label>
                     <input
+                      id="compra-voucher"
                       type="file"
                       accept="image/jpeg,image/png,image/webp"
                       disabled={cargando}
-                      onChange={(event) =>
+                      required={estadoPago === 'PAGADA'}
+                      {...describirCampo('compra-voucher', 'ayuda-voucher')}
+                      onChange={(event) => {
                         setVoucher(
                           event.target.files?.[0] ?? null
                         )
-                      }
+                        limpiarError('compra-voucher')
+                        establecerErrorCompra('')
+                      }}
                     />
 
-                    <small>
-                      JPG, PNG o WEBP. Máximo 5 MB.
+                    <small id="ayuda-voucher" className="ayuda-campo">
+                      JPG, PNG o WebP. Máximo 5 MB.
                     </small>
-                  </label>
+                    <ErrorCampo campo="compra-voucher" mensaje={errores['compra-voucher']} />
+                  </div>
                 </div>
-              )}
+              </div>
 
               <div className="promotor-purchase-note">
                 La consulta tendrá una vigencia de un mes
@@ -477,6 +494,15 @@ function PromotorComprasPage() {
                 agendar posteriormente.
               </div>
             </section>
+
+            {errorCompra && (
+              <div id="error-registrar-compra" className="aviso-error" role="alert" tabIndex={-1}>
+                {errorCompra}
+                {idConsulta !== null && (
+                  <p>La consulta N.º {idConsulta} ya fue registrada. Puedes reintentar el pago.</p>
+                )}
+              </div>
+            )}
 
             <div className="promotor-final-action">
               <button
