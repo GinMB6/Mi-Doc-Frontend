@@ -1,5 +1,6 @@
 import { ApiError } from '../../../services/api'
 import CrearClientePersonal from '../../../components/CrearClientePersonal'
+import DialogoModal from '../../../ui/DialogoModal'
 import { useState } from 'react'
 
 import {
@@ -31,6 +32,7 @@ import type {
 import {
   formatearFecha,
   formatearHora,
+  fechaActualLima,
 } from '../../../services/clienteService'
 
 import '../styles/RecepcionPages.css'
@@ -70,6 +72,14 @@ function RecepcionClientesPage() {
 
   const [procesandoPago, setProcesandoPago] =
     useState(false)
+
+  function cerrarDetalle() {
+    if (procesandoPago) return
+    setMostrarDetalle(false)
+    setIdPago(null)
+    setError('')
+    setMensaje('')
+  }
 
   async function buscarCliente() {
     if (cargando || procesandoPago) return
@@ -128,6 +138,7 @@ function RecepcionClientesPage() {
       !consulta ||
       consulta.estado_pago !== 'PENDIENTE' ||
       !['CLINICA', 'WEB'].includes(consulta.canal) ||
+      consulta.fecha_vencimiento.slice(0, 10) < fechaActualLima() ||
       !['DISPONIBLE', 'AGENDADA'].includes(
         consulta.estado_consulta
       )
@@ -300,6 +311,7 @@ function RecepcionClientesPage() {
                   setError('')
                   setMensaje('')
                   setBusquedaRealizada(false)
+                  setDniNoEncontrado('')
                 }}
               />
             </div>
@@ -416,14 +428,12 @@ function RecepcionClientesPage() {
         {mostrarDetalle &&
           resultado &&
           usuario && (
-            <div className="recepcion-modal-backdrop">
-
-              <section
-                className="recepcion-modal large"
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="recepcion-cliente-titulo"
-              >
+            <DialogoModal
+              className="recepcion-modal large"
+              tituloId="recepcion-cliente-titulo"
+              alCerrar={cerrarDetalle}
+              ocupado={procesandoPago}
+            >
 
                 <div className="recepcion-modal-heading">
                   <div>
@@ -441,12 +451,7 @@ function RecepcionClientesPage() {
                   <button
                     type="button"
                     disabled={procesandoPago}
-                    onClick={() => {
-                      setMostrarDetalle(false)
-                      setIdPago(null)
-                      setError('')
-                      setMensaje('')
-                    }}
+                    onClick={cerrarDetalle}
                     aria-label="Cerrar"
                   >
                     <X size={19} />
@@ -576,9 +581,9 @@ function RecepcionClientesPage() {
                             'PAGADA'
 
                           const puedeConfirmar =
-                            !pagada &&
-                            consulta.canal ===
-                              'CLINICA' &&
+                            consulta.estado_pago === 'PENDIENTE' &&
+                            ['CLINICA', 'WEB'].includes(consulta.canal) &&
+                            consulta.fecha_vencimiento.slice(0, 10) >= fechaActualLima() &&
                             [
                               'DISPONIBLE',
                               'AGENDADA',
@@ -733,6 +738,7 @@ function RecepcionClientesPage() {
                                       Esta acción registrará
                                       la confirmación a tu
                                       nombre.
+                                      {consulta.canal === 'WEB' && ' Cobra primero con el POS de la clínica.'}
                                     </p>
 
                                     <button
@@ -904,8 +910,7 @@ function RecepcionClientesPage() {
                   )}
                 </div>
 
-              </section>
-            </div>
+            </DialogoModal>
           )}
 
       </div>

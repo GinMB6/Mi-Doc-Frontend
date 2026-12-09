@@ -1,3 +1,4 @@
+import DialogoModal from '../../../ui/DialogoModal'
 import { useState } from 'react'
 import { CheckCircle2, Clock3, CreditCard, Eye, Search, X, Plus, CalendarDays } from 'lucide-react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -7,6 +8,8 @@ import { recepcionService } from '../../../services/recepcionService'
 import type { ResultadoClienteRecepcion } from '../../../services/recepcionService'
 import type { Consulta } from '../../../services/promotorService'
 import { formatearFecha, fechaActualLima } from '../../../services/clienteService'
+import ErrorCampo from '../../../ui/ErrorCampo'
+import { useErroresCampos } from '../../../ui/useErroresCampos'
 
 import '../styles/RecepcionPages.css'
 
@@ -35,6 +38,8 @@ function RecepcionConsultasPage() {
   const [procesando, setProcesando] = useState(false)
   const [error, setError] = useState('')
   const [mensaje, setMensaje] = useState('')
+  const { errores, mostrarErrores, limpiarError, describirCampo } =
+    useErroresCampos<'recepcion-consulta-dni'>()
 
   const usuario = resultado?.cliente.usuario
   const nombre = usuario ? `${usuario.nombres} ${usuario.apellidos}` : ''
@@ -46,10 +51,11 @@ function RecepcionConsultasPage() {
     setMensaje('')
     setResultado(null)
 
-    if (!/^\d{8}$/.test(busqueda.trim())) {
-      setError('Ingresa un DNI válido de ocho dígitos.')
-      return
-    }
+    if (mostrarErrores({
+      'recepcion-consulta-dni': /^\d{8}$/.test(busqueda.trim())
+        ? undefined
+        : 'Ingresa un DNI de 8 dígitos.',
+    })) return
 
     setCargando(true)
 
@@ -188,33 +194,41 @@ function RecepcionConsultasPage() {
 
         <section className="recepcion-section-card">
 
-          <form className="recepcion-consultas-toolbar" onSubmit={e => {
+          <form className="recepcion-consultas-toolbar" noValidate onSubmit={e => {
             e.preventDefault()
             void buscarCliente()
           }}>
-            <div className="recepcion-list-search">
-              <Search size={17} />
-              <input
-                type="text"
-                inputMode="numeric"
-                maxLength={8}
-                placeholder="Buscar cliente por DNI..."
-                aria-label="DNI del cliente"
-                value={busqueda}
-                disabled={cargando || procesando}
-                onChange={e => {
-                  setBusqueda(e.target.value.replace(/\D/g, '').slice(0, 8))
-                  setResultado(null)
-                  setError('')
-                  setMensaje('')
-                }}
-              />
+            <div className="recepcion-busqueda-dni">
+              <label htmlFor="recepcion-consulta-dni">DNI del cliente</label>
+              <div className="recepcion-list-search">
+                <Search size={17} />
+                <input
+                  id="recepcion-consulta-dni"
+                  name="dni"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={8}
+                  placeholder="Ingresa los 8 dígitos"
+                  value={busqueda}
+                  disabled={cargando || procesando}
+                  required
+                  {...describirCampo('recepcion-consulta-dni')}
+                  onChange={e => {
+                    setBusqueda(e.target.value.replace(/\D/g, '').slice(0, 8))
+                    setResultado(null)
+                    setError('')
+                    setMensaje('')
+                    limpiarError('recepcion-consulta-dni')
+                  }}
+                />
+              </div>
+              <ErrorCampo campo="recepcion-consulta-dni" mensaje={errores['recepcion-consulta-dni']} />
             </div>
 
             <button
               type="submit"
               className="recepcion-primary-small"
-              disabled={cargando || procesando || busqueda.length !== 8}
+              disabled={cargando || procesando}
             >
               <Search size={16} />
               {cargando ? 'Buscando...' : 'Buscar'}
@@ -385,9 +399,11 @@ function RecepcionConsultasPage() {
         </section>
 
         {detalle && (
-          <div className="recepcion-modal-backdrop">
-            <section className="recepcion-modal" role="dialog"
-              aria-modal="true" aria-labelledby="titulo-detalle">
+          <DialogoModal
+            className="recepcion-modal"
+            tituloId="titulo-detalle"
+            alCerrar={() => setDetalle(null)}
+          >
 
               <div className="recepcion-modal-heading">
                 <div>
@@ -450,14 +466,16 @@ function RecepcionConsultasPage() {
                   </button>
                 )}
               </div>
-            </section>
-          </div>
+          </DialogoModal>
         )}
 
         {mostrarCompra && resultado && (
-          <div className="recepcion-modal-backdrop">
-            <section className="recepcion-modal" role="dialog"
-              aria-modal="true" aria-labelledby="titulo-compra">
+          <DialogoModal
+            className="recepcion-modal"
+            tituloId="titulo-compra"
+            alCerrar={() => setMostrarCompra(false)}
+            ocupado={procesando}
+          >
 
               <div className="recepcion-modal-heading">
                 <div>
@@ -529,14 +547,16 @@ function RecepcionConsultasPage() {
                   </button>
                 </div>
               </form>
-            </section>
-          </div>
+          </DialogoModal>
         )}
 
         {pago && (
-          <div className="recepcion-modal-backdrop">
-            <section className="recepcion-modal small" role="dialog"
-              aria-modal="true" aria-labelledby="titulo-pago">
+          <DialogoModal
+            className="recepcion-modal small"
+            tituloId="titulo-pago"
+            alCerrar={() => setPago(null)}
+            ocupado={procesando}
+          >
 
               <div className="recepcion-modal-heading">
                 <div>
@@ -563,7 +583,7 @@ function RecepcionConsultasPage() {
 
                 <div className="recepcion-payment-warning">
                   Confirma únicamente si el pago fue recibido y verificado.
-                  {pago.canal === 'WEB' && ' Para reservas WEB, cobra primero con el POS de la clínica.'}
+                  {pago.canal === 'WEB' && ' Para reservas WEB, cobra primero con el POS de la clínica. '}
                   La operación quedará registrada con tu usuario y fecha.
                 </div>
               </div>
@@ -582,8 +602,7 @@ function RecepcionConsultasPage() {
                   {procesando ? 'Confirmando...' : 'Sí, confirmar pago'}
                 </button>
               </div>
-            </section>
-          </div>
+          </DialogoModal>
         )}
       </div>
     </RecepcionLayout>
