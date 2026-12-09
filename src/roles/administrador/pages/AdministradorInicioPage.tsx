@@ -6,7 +6,7 @@ import {
 import { useNavigate } from 'react-router-dom'
 
 import AdministradorLayout from '../components/AdministradorLayout'
-import { obtenerSesion, apiGet } from '../../../services/api'
+import { contextoSesion, obtenerSesion, apiGet } from '../../../services/api'
 import type { DashboardAdministrador } from '../../../services/administradorService'
 
 import '../styles/AdministradorPages.css'
@@ -16,11 +16,11 @@ function AdministradorInicioPage() {
 
   const usuario = obtenerSesion()?.usuario
   const nombre = usuario?.nombres.split(' ')[0]
-  const perfil = sessionStorage.getItem('midoc_perfil_activo')
+  const contexto = contextoSesion()
 
   const consulta = useQuery({
-    queryKey: ['midoc', usuario?.idUsuario, perfil, 'admin', 'dashboard'],
-    queryFn: ({ signal }) => apiGet<DashboardAdministrador>('/api/admin/dashboard', signal),
+    queryKey: ['midoc', contexto, 'admin', 'dashboard'],
+    queryFn: () => apiGet<DashboardAdministrador>('/api/admin/dashboard'),
     enabled: Boolean(usuario),
   })
 

@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import {
   CalendarDays, ChevronLeft, ChevronRight,
   Clock3, MapPin, UserRound,
@@ -6,9 +7,8 @@ import {
 
 import DoctorLayout from '../components/DoctorLayout'
 import {
-  doctorService, formatearHoraDoctor, ESTADOS_DOCTOR,
+  opcionesAgendaDoctor, formatearHoraDoctor, ESTADOS_DOCTOR,
 } from '../../../services/doctorService'
-import type { CitaDoctor } from '../../../services/doctorService'
 import { fechaActualLima } from '../../../services/clienteService'
 
 import '../styles/DoctorPages.css'
@@ -22,35 +22,13 @@ const CLASE_ESTADO: Record<string, string> = {
 
 function DoctorAgendaPage() {
   const [fecha, setFecha] = useState(fechaActualLima)
-  const [citas, setCitas] = useState<CitaDoctor[]>([])
-  const [cargando, setCargando] = useState(true)
-  const [error, setError] = useState('')
-  const [revision, setRevision] = useState(0)
-
-  useEffect(() => {
-    let vigente = true
-
-    setCargando(true)
-    setError('')
-    setCitas([])
-
-    doctorService.consultarAgenda(fecha)
-      .then(respuesta => {
-        if (vigente) setCitas(respuesta.citas)
-      })
-      .catch(e => {
-        if (vigente) {
-          setError(e instanceof Error
-            ? e.message
-            : 'No se pudo consultar la agenda.')
-        }
-      })
-      .finally(() => {
-        if (vigente) setCargando(false)
-      })
-
-    return () => { vigente = false }
-  }, [fecha, revision])
+  const agenda = useQuery({
+    ...opcionesAgendaDoctor(fecha),
+    placeholderData: keepPreviousData,
+  })
+  const citas = agenda.data?.citas ?? []
+  const cargando = agenda.isPending
+  const error = agenda.error?.message
 
   function cambiarDia(dias: number) {
     const nuevaFecha = new Date(`${fecha}T12:00:00-05:00`)
@@ -140,6 +118,10 @@ function DoctorAgendaPage() {
             </button>
           </div>
 
+          {agenda.isPlaceholderData && (
+            <p role="status">Cargando la nueva fecha. Agenda visible del {agenda.data?.fecha}.</p>
+          )}
+
           {cargando && (
             <p role="status">Consultando agenda médica...</p>
           )}
@@ -151,14 +133,14 @@ function DoctorAgendaPage() {
               <button
                 type="button"
                 className="doctor-view-button"
-                onClick={() => setRevision(actual => actual + 1)}
+                onClick={() => void agenda.refetch({ cancelRefetch: false })}
               >
                 Intentar nuevamente
               </button>
             </div>
           )}
 
-          {!cargando && !error && (
+          {!cargando && (!error || agenda.data) && (
             <>
               <p role="status">
                 {citas.length} {citas.length === 1

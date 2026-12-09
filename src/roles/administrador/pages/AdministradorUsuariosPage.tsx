@@ -8,7 +8,7 @@ import {
 } from 'lucide-react'
 
 import AdministradorLayout from '../components/AdministradorLayout'
-import { obtenerSesion, apiGet } from '../../../services/api'
+import { contextoSesion, obtenerSesion, apiGet } from '../../../services/api'
 import type { Rol } from '../../../services/api'
 import { fechaActualLima } from '../../../services/clienteService'
 
@@ -76,21 +76,21 @@ function AdministradorUsuariosPage() {
   const [mensaje, setMensaje] = useState('')
   const queryClient = useQueryClient()
   const idActual = obtenerSesion()?.usuario.idUsuario
-  const perfil = sessionStorage.getItem('midoc_perfil_activo')
-  const clave = ['midoc', idActual, perfil, 'admin']
+  const contexto = contextoSesion()
+  const clave = ['midoc', contexto, 'admin']
   const qUsuarios = useQuery({
     queryKey: [...clave, 'usuarios'],
-    queryFn: ({ signal }) => apiGet<UsuarioAdministrador[]>('/api/admin/usuarios', signal),
+    queryFn: () => apiGet<UsuarioAdministrador[]>('/api/admin/usuarios'),
     enabled: Boolean(idActual),
   })
   const qDoctores = useQuery({
     queryKey: [...clave, 'doctores'],
-    queryFn: ({ signal }) => apiGet<DoctorAdministrador[]>('/api/admin/doctores', signal),
+    queryFn: () => apiGet<DoctorAdministrador[]>('/api/admin/doctores'),
     enabled: Boolean(idActual) && seccion === 'HORARIOS',
   })
   const qHorarios = useQuery({
     queryKey: [...clave, 'horarios'],
-    queryFn: ({ signal }) => apiGet<HorarioAdministrador[]>('/api/admin/horarios', signal),
+    queryFn: () => apiGet<HorarioAdministrador[]>('/api/admin/horarios'),
     enabled: Boolean(idActual) && seccion === 'HORARIOS',
   })
   const usuarios = qUsuarios.data ?? []
@@ -124,8 +124,8 @@ function AdministradorUsuariosPage() {
     setError('')
     try {
       const [e, s] = await Promise.all([
-        queryClient.fetchQuery({ queryKey: [...clave, 'especialidades'], queryFn: ({ signal }) => apiGet<EspecialidadAdministrador[]>('/api/admin/especialidades', signal) }),
-        queryClient.fetchQuery({ queryKey: [...clave, 'sedes'], queryFn: ({ signal }) => apiGet<SedeAdministrador[]>('/api/admin/sedes', signal) }),
+        queryClient.fetchQuery({ queryKey: [...clave, 'especialidades'], queryFn: () => apiGet<EspecialidadAdministrador[]>('/api/admin/especialidades') }),
+        queryClient.fetchQuery({ queryKey: [...clave, 'sedes'], queryFn: () => apiGet<SedeAdministrador[]>('/api/admin/sedes') }),
       ])
       setEspecialidades(e)
       setSedes(s)

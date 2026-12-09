@@ -1,30 +1,5 @@
-import { apiGet, apiPost, obtenerSesion } from './api'
-import { queryClient } from './queryClient'
-
-function clave() {
-  const sesion = obtenerSesion()
-  if (!sesion) throw new Error('Sesión no disponible.')
-  return ['cliente', sesion.usuario.idUsuario, sessionStorage.getItem('midoc_perfil_activo')] as const
-}
-
-function consultar<T>(ruta: string, vigencia: number): Promise<T> {
-  return queryClient.fetchQuery({
-    queryKey: [...clave(), ruta],
-    queryFn: ({ signal }) => apiGet<T>(ruta, signal),
-    staleTime: vigencia,
-  })
-}
-
-async function modificar<T>(operacion: () => Promise<T>): Promise<T> {
-  const contexto = clave()
-  await queryClient.cancelQueries({ queryKey: contexto })
-  try {
-    return await operacion()
-  } finally {
-    await queryClient.cancelQueries({ queryKey: contexto })
-    await queryClient.invalidateQueries({ queryKey: contexto, refetchType: 'none' })
-  }
-}
+import { apiPost } from './api'
+import { consultar, modificar, opcionesConsulta } from './consultasApi'
 
 import type {
   Consulta,
@@ -85,6 +60,12 @@ export interface CitaCliente {
   }
 }
 
+export const opcionesObtenerPerfil = () => opcionesConsulta<PerfilCliente>('/api/cliente/perfil', 10_000)
+
+export const opcionesListarConsultas = () => opcionesConsulta<Consulta[]>('/api/cliente/consultas', 10_000)
+
+export const opcionesListarCitas = () => opcionesConsulta<CitaCliente[]>('/api/cliente/citas', 10_000)
+
 export const clienteService = {
   obtenerPerfil() {
     return consultar<PerfilCliente>('/api/cliente/perfil', 10_000)
@@ -117,8 +98,8 @@ export const clienteService = {
       fecha,
     })
 
-    return apiGet<DoctorDisponible[]>(
-      `/api/cliente/disponibilidad?${parametros}`
+    return consultar<DoctorDisponible[]>(
+      `/api/cliente/disponibilidad?${parametros}`, 0
     )
   },
 
@@ -134,7 +115,25 @@ export const clienteService = {
         idDoctor,
         fechaInicio,
       }
-    ))
+    ), ['/api/cliente/citas', '/api/cliente/consultas', '/api/cliente/disponibilidad'])
+  },
+
+  tarifaWeb(idSede: number, idEspecialidad: number) {
+    return opcionesConsulta<{ precio: number }>(
+      `/api/cliente/tarifa-web?idSede=${idSede}&idEspecialidad=${idEspecialidad}`, 30_000,
+    )
+  },
+
+  agendarWeb(datos: {
+    solicitud: string
+    idSede: number
+    idEspecialidad: number
+    idDoctor: number
+    fechaInicio: string
+    precio: number
+  }) {
+    return modificar(() => apiPost<ResultadoOperacion>('/api/cliente/citas/web', datos),
+      ['/api/cliente/citas', '/api/cliente/consultas', '/api/cliente/disponibilidad'])
   },
 
   reprogramar(
@@ -148,7 +147,7 @@ export const clienteService = {
         fechaNueva,
         motivo,
       }
-    ))
+    ), ['/api/cliente/citas', '/api/cliente/consultas', '/api/cliente/disponibilidad'])
   },
 
   cancelar(
@@ -158,7 +157,7 @@ export const clienteService = {
     return modificar(() => apiPost<ResultadoOperacion>(
       `/api/cliente/citas/${idCita}/cancelar`,
       { motivo }
-    ))
+    ), ['/api/cliente/citas', '/api/cliente/consultas', '/api/cliente/disponibilidad'])
   },
 }
 

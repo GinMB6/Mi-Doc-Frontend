@@ -1,4 +1,7 @@
 import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { ApiError } from '../../../services/api'
+import CrearClientePersonal from '../../../components/CrearClientePersonal'
 import {
   CalendarDays,
   Mail,
@@ -15,12 +18,8 @@ import {
 
 import PromotorLayout from '../components/PromotorLayout'
 import {
-  promotorService,
+  opcionesClientePromotor, promotorService,
 } from '../../../services/promotorService'
-import type {
-  ResultadoCliente,
-} from '../../../services/promotorService'
-
 import '../styles/PromotorPages.css'
 
 function PromotorClientesPage() {
@@ -31,36 +30,24 @@ function PromotorClientesPage() {
     params.get('dni') ?? ''
   )
 
-  const [resultado, setResultado] =
-    useState<ResultadoCliente | null>(null)
+  const [dniBuscado, setDniBuscado] = useState(/^\d{8}$/.test(dni) ? dni : '')
+  const consulta = useQuery({
+    ...opcionesClientePromotor(dniBuscado),
+    enabled: dniBuscado.length === 8,
+  })
+  const resultado = consulta.data
+  const cargando = consulta.isFetching
+  const [validacion, setValidacion] = useState('')
+  const error = validacion || consulta.error?.message
 
-  const [cargando, setCargando] = useState(false)
-  const [error, setError] = useState('')
-
-  async function buscar() {
-    setError('')
-    setResultado(null)
-
+  function buscar() {
+    setValidacion('')
     if (!/^\d{8}$/.test(dni)) {
-      setError('Ingresa un DNI válido de 8 dígitos.')
+      setValidacion('Ingresa un DNI válido de 8 dígitos.')
       return
     }
-
-    setCargando(true)
-
-    try {
-      setResultado(
-        await promotorService.buscarCliente(dni)
-      )
-    } catch (e) {
-      setError(
-        e instanceof Error
-          ? e.message
-          : 'No se pudo consultar al cliente.'
-      )
-    } finally {
-      setCargando(false)
-    }
+    if (dni === dniBuscado) void consulta.refetch({ cancelRefetch: false })
+    else setDniBuscado(dni)
   }
 
   const usuario = resultado?.cliente.usuario
@@ -106,8 +93,8 @@ function PromotorClientesPage() {
                 setDni(
                   e.target.value.replace(/\D/g, '')
                 )
-                setResultado(null)
-                setError('')
+                setDniBuscado('')
+                setValidacion('')
               }}
             />
 
@@ -120,8 +107,12 @@ function PromotorClientesPage() {
             </button>
           </form>
 
-          {error && (
-            <p role="alert">{error}</p>
+          {error && <p role="alert">{error}</p>}
+          {consulta.error instanceof ApiError && consulta.error.status === 404 && !resultado && (
+            <CrearClientePersonal key={dniBuscado} dni={dniBuscado}
+              claseFormulario="promotor-form-grid" claseBoton="promotor-secondary-button"
+              registrar={promotorService.crearCliente}
+              creado={() => { void consulta.refetch({ cancelRefetch: false }) }} />
           )}
         </section>
 

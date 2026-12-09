@@ -1,30 +1,5 @@
-import { apiGet, apiPost, obtenerSesion } from './api'
-import { queryClient } from './queryClient'
-
-function clave() {
-  const sesion = obtenerSesion()
-  if (!sesion) throw new Error('Sesión no disponible.')
-  return ['doctor', sesion.usuario.idUsuario, sessionStorage.getItem('midoc_perfil_activo')] as const
-}
-
-function consultar<T>(ruta: string, vigencia: number): Promise<T> {
-  return queryClient.fetchQuery({
-    queryKey: [...clave(), ruta],
-    queryFn: ({ signal }) => apiGet<T>(ruta, signal),
-    staleTime: vigencia,
-  })
-}
-
-async function modificar<T>(operacion: () => Promise<T>): Promise<T> {
-  const contexto = clave()
-  await queryClient.cancelQueries({ queryKey: contexto })
-  try {
-    return await operacion()
-  } finally {
-    await queryClient.cancelQueries({ queryKey: contexto })
-    await queryClient.invalidateQueries({ queryKey: contexto, refetchType: 'none' })
-  }
-}
+import { apiPost } from './api'
+import { consultar, modificar, opcionesConsulta } from './consultasApi'
 
 export type EstadoCitaDoctor =
   | 'AGENDADA'
@@ -86,6 +61,9 @@ function generarFiltros(
   return query ? `?${query}` : ''
 }
 
+export const opcionesAgendaDoctor = (fecha?: string, estado?: EstadoCitaDoctor) =>
+  opcionesConsulta<RespuestaAgendaDoctor>(`${BASE}/agenda${generarFiltros(fecha, estado)}`, 10_000)
+
 export const doctorService = {
   consultarAgenda(
     fecha?: string,
@@ -112,7 +90,7 @@ export const doctorService = {
     const resultado = await modificar(() => apiPost<RespuestaResultadoDoctor>(
       `${BASE}/citas/${idCita}/resultado`,
       { estado }
-    ))
+    ), [`${BASE}/agenda`, `${BASE}/citas`])
 
     if (!resultado.exito || !resultado.persistido) {
       throw new Error('No se pudo confirmar el registro del resultado.')

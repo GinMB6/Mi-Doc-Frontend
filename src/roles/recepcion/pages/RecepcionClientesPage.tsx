@@ -1,3 +1,5 @@
+import { ApiError } from '../../../services/api'
+import CrearClientePersonal from '../../../components/CrearClientePersonal'
 import { useState } from 'react'
 
 import {
@@ -58,6 +60,8 @@ function RecepcionClientesPage() {
   const [error, setError] =
     useState('')
 
+  const [dniNoEncontrado, setDniNoEncontrado] = useState('')
+
   const [mensaje, setMensaje] =
     useState('')
 
@@ -75,6 +79,7 @@ function RecepcionClientesPage() {
     setResultado(null)
     setMostrarDetalle(false)
     setBusquedaRealizada(false)
+    setDniNoEncontrado('')
     setIdPago(null)
 
     const dni = busqueda.trim()
@@ -94,6 +99,7 @@ function RecepcionClientesPage() {
 
       setResultado(datos)
     } catch (e) {
+      if (e instanceof ApiError && e.status === 404) setDniNoEncontrado(dni)
       setError(
         e instanceof Error
           ? e.message
@@ -121,7 +127,7 @@ function RecepcionClientesPage() {
     if (
       !consulta ||
       consulta.estado_pago !== 'PENDIENTE' ||
-      consulta.canal !== 'CLINICA' ||
+      !['CLINICA', 'WEB'].includes(consulta.canal) ||
       !['DISPONIBLE', 'AGENDADA'].includes(
         consulta.estado_consulta
       )
@@ -321,6 +327,13 @@ function RecepcionClientesPage() {
             >
               <strong>{error}</strong>
             </div>
+          )}
+
+          {dniNoEncontrado && busqueda === dniNoEncontrado && !resultado && (
+            <CrearClientePersonal key={dniNoEncontrado} dni={dniNoEncontrado}
+              claseFormulario="recepcion-form-grid" claseBoton="recepcion-secondary-button"
+              registrar={recepcionService.crearCliente}
+              creado={() => { void buscarCliente() }} />
           )}
 
           <div className="recepcion-table-wrapper">

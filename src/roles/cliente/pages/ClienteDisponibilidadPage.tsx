@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react'
+import { ApiError } from '../../../services/api'
+import { useEffect, useRef, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import {
   ArrowLeft,
   CalendarDays,
@@ -40,6 +42,7 @@ import '../styles/ClienteConsultasPage.css'
 
 function ClienteDisponibilidadPage() {
   const navigate = useNavigate()
+  const [ahora] = useState(Date.now)
   const [params] = useSearchParams()
 
   const esReprogramacion =
@@ -244,7 +247,15 @@ function ClienteDisponibilidadPage() {
       e.id_especialidad === idEspecialidad
   )
 
-  const puedeGestionar = Boolean(
+  const esNueva = !esReprogramacion && idConsulta === 0
+  const solicitudWeb = useRef<{ seleccion: string; id: string } | null>(null)
+  const tarifa = useQuery({
+    ...clienteService.tarifaWeb(idSede, idEspecialidad),
+    enabled: esNueva && idSede > 0 && idEspecialidad > 0,
+  })
+  const precio = consulta?.precio ?? tarifa.data?.precio
+
+  const puedeGestionar = esNueva || Boolean(
     consulta &&
     (
       esReprogramacion
@@ -252,7 +263,7 @@ function ClienteDisponibilidadPage() {
           consulta.estado_consulta === 'AGENDADA' &&
           consulta.reprogramaciones_restantes > 0 &&
           new Date(citaActual.fecha_inicio).getTime()
-            > Date.now()
+            > ahora
         : consulta.estado_consulta === 'DISPONIBLE'
     )
   )
@@ -270,7 +281,6 @@ function ClienteDisponibilidadPage() {
 
     if (
       !puedeGestionar ||
-      !consulta ||
       !idSede ||
       !idEspecialidad ||
       !fecha
@@ -283,7 +293,7 @@ function ClienteDisponibilidadPage() {
 
     if (
       fecha < fechaActualLima() ||
-      fecha > consulta.fecha_vencimiento.slice(0, 10)
+      (consulta && fecha > consulta.fecha_vencimiento.slice(0, 10))
     ) {
       setError(
         'La fecha debe estar dentro de la vigencia de tu consulta.'
@@ -326,7 +336,7 @@ function ClienteDisponibilidadPage() {
     if (
       cargando ||
       !seleccion ||
-      !consulta ||
+      precio === undefined ||
       !puedeGestionar
     ) {
       return
@@ -336,6 +346,18 @@ function ClienteDisponibilidadPage() {
     setCargando(true)
 
     try {
+      let idSolicitud = ''
+      if (esNueva) {
+        const identificador = JSON.stringify([
+          idSede, idEspecialidad, seleccion.doctor.idDoctor,
+          seleccion.horario.fechaInicio, precio,
+        ])
+        if (solicitudWeb.current?.seleccion !== identificador) {
+          solicitudWeb.current = { seleccion: identificador, id: crypto.randomUUID() }
+        }
+        idSolicitud = solicitudWeb.current.id
+      }
+
       const resultado =
         esReprogramacion && citaActual
           ? await clienteService.reprogramar(
@@ -343,11 +365,20 @@ function ClienteDisponibilidadPage() {
               seleccion.horario.fechaInicio,
               motivo.trim()
             )
-          : await clienteService.agendar(
+          : consulta
+            ? await clienteService.agendar(
               consulta.id_consulta,
               seleccion.doctor.idDoctor,
               seleccion.horario.fechaInicio
             )
+            : await clienteService.agendarWeb({
+              solicitud: idSolicitud,
+              idSede,
+              idEspecialidad,
+              idDoctor: seleccion.doctor.idDoctor,
+              fechaInicio: seleccion.horario.fechaInicio,
+              precio,
+            })
 
       if (!resultado.exito) {
         throw new Error(
@@ -365,6 +396,10 @@ function ClienteDisponibilidadPage() {
       setConfirmada(true)
       setMostrarConfirmacion(false)
     } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        limpiarHorarios()
+        if (esNueva) void tarifa.refetch({ cancelRefetch: false })
+      }
       setError(
         e instanceof Error
           ? e.message
@@ -459,8 +494,8 @@ function ClienteDisponibilidadPage() {
                   de tu cita.
                 </p>
 
-                {consulta?.estado_pago ===
-                  'PENDIENTE' && (
+                {(esNueva || consulta?.estado_pago ===
+                  'PENDIENTE') && (
                     <p>
                       Completa el pago antes
                       de recibir atención.
@@ -600,7 +635,7 @@ function ClienteDisponibilidadPage() {
           <h2>1. Selecciona tu consulta</h2>
 
           <label>
-            Consulta adquirida
+            Modalidad de reserva
 
             <select
               value={idConsulta}
@@ -615,7 +650,7 @@ function ClienteDisponibilidadPage() {
               }}
             >
               <option value={0}>
-                Selecciona una consulta
+                Consulta nueva sin pago previo
               </option>
 
               {consultas
@@ -669,7 +704,7 @@ function ClienteDisponibilidadPage() {
             </div>
           )}
 
-          {consulta?.estado_pago === 'PENDIENTE' && (
+          {(esNueva || consulta?.estado_pago === 'PENDIENTE') && (
             <div className="consulta-message">
               <p>
                 Puedes reservar tu cita, pero debes
@@ -947,8 +982,7 @@ function ClienteDisponibilidadPage() {
 
                   <strong>
                     S/ {
-                      Number(consulta?.precio)
-                        .toFixed(2)
+                      precio === undefined ? '—' : Number(precio).toFixed(2)
                     }
                   </strong>
                 </div>
@@ -971,12 +1005,14 @@ function ClienteDisponibilidadPage() {
               </label>
             )}
 
+            {esNueva && tarifa.isError && <p role="alert">{tarifa.error.message}</p>}
+
             {!mostrarConfirmacion ? (
               <div className="consulta-actions">
                 <button
                   type="button"
                   className="consulta-primary-button"
-                  disabled={cargando}
+                  disabled={cargando || precio === undefined}
                   onClick={() =>
                     setMostrarConfirmacion(true)
                   }
@@ -992,7 +1028,9 @@ function ClienteDisponibilidadPage() {
                   <p>
                     {esReprogramacion
                       ? 'Este cambio consumirá una de tus reprogramaciones disponibles.'
-                      : 'Se reservará el horario seleccionado para tu consulta.'}
+                      : esNueva
+                        ? 'Se creará una compra web con pago pendiente. Podrás pagar en recepción antes de la atención.'
+                        : 'Se reservará el horario seleccionado para tu consulta.'}
                   </p>
 
                   <p>

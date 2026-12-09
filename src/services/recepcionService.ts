@@ -1,32 +1,8 @@
-import { apiGet, apiPost, obtenerSesion } from './api'
-import { queryClient } from './queryClient'
-
-function clave() {
-  const sesion = obtenerSesion()
-  if (!sesion) throw new Error('Sesión no disponible.')
-  return ['recepcion', sesion.usuario.idUsuario, sessionStorage.getItem('midoc_perfil_activo')] as const
-}
-
-function consultar<T>(ruta: string, vigencia: number): Promise<T> {
-  return queryClient.fetchQuery({
-    queryKey: [...clave(), ruta],
-    queryFn: ({ signal }) => apiGet<T>(ruta, signal),
-    staleTime: vigencia,
-  })
-}
-
-async function modificar<T>(operacion: () => Promise<T>): Promise<T> {
-  const contexto = clave()
-  await queryClient.cancelQueries({ queryKey: contexto })
-  try {
-    return await operacion()
-  } finally {
-    await queryClient.cancelQueries({ queryKey: contexto })
-    await queryClient.invalidateQueries({ queryKey: contexto, refetchType: 'none' })
-  }
-}
+import { apiPost } from './api'
+import { consultar, modificar, opcionesConsulta } from './consultasApi'
 
 import type {
+  DatosClienteNuevo,
   ResultadoCliente,
   ResultadoCompra,
   ResultadoOperacion,
@@ -69,6 +45,15 @@ export interface ResultadoClienteRecepcion
 
 const BASE = '/api/recepcion'
 
+function rutaAgenda(fecha: string, idSede?: number) {
+  const parametros = new URLSearchParams({ fecha })
+  if (idSede && idSede > 0) parametros.set('idSede', String(idSede))
+  return `${BASE}/citas?${parametros}`
+}
+
+export const opcionesAgendaRecepcion = (fecha: string) =>
+  opcionesConsulta<CitaRecepcion[]>(rutaAgenda(fecha), 10_000)
+
 export const recepcionService = {
 
   buscarCliente(dni: string) {
@@ -81,6 +66,11 @@ export const recepcionService = {
     }
 
     return consultar<ResultadoClienteRecepcion>(`${BASE}/clientes/${documento}`, 10_000)
+  },
+
+  crearCliente(datos: DatosClienteNuevo) {
+    return modificar(() => apiPost<{ id_cliente: number }>(`${BASE}/clientes`, datos),
+      [`${BASE}/clientes/${datos.dni}`])
   },
 
   registrarCompra(
@@ -97,14 +87,14 @@ export const recepcionService = {
         idCliente,
         precio,
       }
-    ))
+    ), [`${BASE}/clientes`, `${BASE}/citas`, `${BASE}/disponibilidad`])
   },
 
   confirmarPago(idConsulta: number) {
     return modificar(() => apiPost<ResultadoOperacion>(
       `${BASE}/consultas/${idConsulta}/confirmar-pago`,
       {}
-    ))
+    ), [`${BASE}/clientes`, `${BASE}/citas`, `${BASE}/disponibilidad`])
   },
 
   listarSedes() {
@@ -126,8 +116,8 @@ export const recepcionService = {
       fecha,
     })
 
-    return apiGet<DoctorDisponible[]>(
-      `${BASE}/disponibilidad?${parametros}`
+    return consultar<DoctorDisponible[]>(
+      `${BASE}/disponibilidad?${parametros}`, 0
     )
   },
 
@@ -135,18 +125,7 @@ export const recepcionService = {
     fecha: string,
     idSede?: number
   ) {
-    const parametros = new URLSearchParams({
-      fecha,
-    })
-
-    if (idSede && idSede > 0) {
-      parametros.set(
-        'idSede',
-        String(idSede)
-      )
-    }
-
-    return consultar<CitaRecepcion[]>(`${BASE}/citas?${parametros}`, 10_000)
+    return consultar<CitaRecepcion[]>(rutaAgenda(fecha, idSede), 10_000)
   },
 
   agendar(
@@ -161,7 +140,7 @@ export const recepcionService = {
         idDoctor,
         fechaInicio,
       }
-    ))
+    ), [`${BASE}/clientes`, `${BASE}/citas`, `${BASE}/disponibilidad`])
   },
 
   reprogramar(
@@ -177,7 +156,7 @@ export const recepcionService = {
         causa,
         motivo: motivo.trim(),
       }
-    ))
+    ), [`${BASE}/clientes`, `${BASE}/citas`, `${BASE}/disponibilidad`])
   },
 
   cancelar(
@@ -191,6 +170,6 @@ export const recepcionService = {
         causa,
         motivo: motivo.trim(),
       }
-    ))
+    ), [`${BASE}/clientes`, `${BASE}/citas`, `${BASE}/disponibilidad`])
   },
 }

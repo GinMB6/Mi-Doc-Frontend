@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import {
   CalendarPlus,
   ClipboardList,
@@ -13,10 +14,9 @@ import {
 
 import PromotorLayout from '../components/PromotorLayout'
 import {
-  promotorService,
+  opcionesClientePromotor, promotorService,
 } from '../../../services/promotorService'
 import type {
-  ResultadoCliente,
   Consulta,
 } from '../../../services/promotorService'
 
@@ -44,47 +44,54 @@ function PromotorConsultasPage() {
     params.get('dni') ?? ''
   )
 
-  const [resultado, setResultado] =
-    useState<ResultadoCliente | null>(null)
-
-  const [filtroPago, setFiltroPago] =
-    useState('TODOS')
-
-  const [filtroEstado, setFiltroEstado] =
-    useState('TODOS')
-
-  const [seleccionada, setSeleccionada] =
-    useState<Consulta | null>(null)
-
-  const [cargando, setCargando] =
-    useState(false)
-
+  const [dniBuscado, setDniBuscado] = useState(/^\d{8}$/.test(dni) ? dni : '')
+  const [filtroPago, setFiltroPago] = useState('TODOS')
+  const [filtroEstado, setFiltroEstado] = useState('TODOS')
+  const [idSeleccionada, setSeleccionada] = useState<number | null>(null)
   const [error, setError] = useState('')
+  const [ahora] = useState(Date.now)
+  const [procesando, setProcesando] = useState(false)
+  const [cancelando, setCancelando] = useState(false)
+  const [motivo, setMotivo] = useState('')
+  const [evidencia, setEvidencia] = useState<{ voucherUrl: string; numero_operacion: string } | null>(null)
+  const datosCliente = useQuery({
+    ...opcionesClientePromotor(dniBuscado),
+    enabled: dniBuscado.length === 8,
+  })
+  const resultado = datosCliente.data
+  const cargando = datosCliente.isPending && datosCliente.isFetching
+  const seleccionada = resultado?.consultas.find(c => c.id_consulta === idSeleccionada)
+  const cita = resultado?.citas.find(c => c.id_consulta === idSeleccionada &&
+    c.estado === 'AGENDADA' && Date.parse(c.fecha_inicio) > ahora)
 
-  async function buscar() {
+  function buscar() {
     setError('')
-    setResultado(null)
-    setSeleccionada(null)
-
     if (!/^\d{8}$/.test(dni)) {
       setError('Ingresa un DNI válido.')
       return
     }
+    if (dni === dniBuscado) void datosCliente.refetch({ cancelRefetch: false })
+    else setDniBuscado(dni)
+  }
 
-    setCargando(true)
+  function seleccionar(id: number | null) {
+    setSeleccionada(id)
+    setCancelando(false)
+    setMotivo('')
+    setEvidencia(null)
+    setError('')
+  }
 
+  async function operar(tarea: () => Promise<void>) {
+    if (procesando) return
+    setError('')
+    setProcesando(true)
     try {
-      setResultado(
-        await promotorService.buscarCliente(dni)
-      )
-    } catch (e) {
-      setError(
-        e instanceof Error
-          ? e.message
-          : 'No se pudieron obtener las consultas.'
-      )
+      await tarea()
+    } catch (fallo) {
+      setError(fallo instanceof Error ? fallo.message : 'No se pudo completar la operación.')
     } finally {
-      setCargando(false)
+      setProcesando(false)
     }
   }
 
@@ -146,27 +153,27 @@ function PromotorConsultasPage() {
               inputMode="numeric"
               placeholder="DNI del cliente"
               aria-label="DNI del cliente"
-              disabled={cargando}
+              disabled={cargando || procesando}
               onChange={(e) => {
                 setDni(
                   e.target.value.replace(/\D/g, '')
                 )
-                setResultado(null)
-                setSeleccionada(null)
+                setDniBuscado('')
+                seleccionar(null)
                 setError('')
               }}
             />
 
             <button
               type="submit"
-              disabled={cargando}
+              disabled={cargando || procesando}
             >
               <Search size={17} />
               {cargando ? 'Buscando...' : 'Buscar'}
             </button>
           </form>
 
-          {error && <p role="alert">{error}</p>}
+          {(error || datosCliente.error) && <p role="alert">{error || datosCliente.error?.message}</p>}
         </section>
 
         {resultado && (
@@ -282,7 +289,7 @@ function PromotorConsultasPage() {
                             type="button"
                             className="promotor-secondary-button"
                             onClick={() =>
-                              setSeleccionada(c)
+                              seleccionar(c.id_consulta)
                             }
                           >
                             <Eye size={16} />
@@ -321,7 +328,8 @@ function PromotorConsultasPage() {
                 type="button"
                 className="promotor-secondary-button"
                 aria-label="Cerrar detalle"
-                onClick={() => setSeleccionada(null)}
+                disabled={procesando}
+                onClick={() => seleccionar(null)}
               >
                 <X size={18} />
               </button>
@@ -394,6 +402,89 @@ function PromotorConsultasPage() {
                 pero deberá completar el pago antes
                 de recibir atención.
               </p>
+            )}
+
+            {seleccionada.canal === 'BCP' && seleccionada.estado_pago === 'PENDIENTE' &&
+              ['DISPONIBLE', 'AGENDADA'].includes(seleccionada.estado_consulta) && (
+                <form className="promotor-form-grid" key={seleccionada.id_consulta}
+                  onSubmit={evento => {
+                    evento.preventDefault()
+                    const datos = new FormData(evento.currentTarget)
+                    const voucher = datos.get('voucher')
+                    if (!(voucher instanceof File)) return
+                    void operar(async () => {
+                      const pago = await promotorService.confirmarPago(
+                        seleccionada.id_consulta, String(datos.get('operacion')), voucher,
+                      )
+                      if (!pago.exito) throw new Error(pago.mensaje ?? 'No se confirmó el pago.')
+                    })
+                  }}>
+                  <label>Número de operación POS
+                    <input name="operacion" required maxLength={50} pattern={'[A-Za-z0-9\\x2D]+'} disabled={procesando} />
+                  </label>
+                  <label>Voucher
+                    <input name="voucher" type="file" accept="image/jpeg,image/png,image/webp" required disabled={procesando} />
+                  </label>
+                  <button type="submit" className="promotor-primary-button" disabled={procesando}>
+                    Registrar pago POS
+                  </button>
+                </form>
+              )}
+
+            {seleccionada.canal === 'BCP' && seleccionada.estado_pago === 'PAGADA' && (
+              evidencia ? (
+                <a href={evidencia.voucherUrl} target="_blank" rel="noopener noreferrer"
+                  className="promotor-secondary-button">
+                  Abrir voucher POS {evidencia.numero_operacion}
+                </a>
+              ) : (
+                <button type="button" className="promotor-secondary-button" disabled={procesando}
+                  onClick={() => void operar(async () => {
+                    setEvidencia(await promotorService.obtenerVoucher(seleccionada.id_consulta))
+                  })}>
+                  Verificar voucher POS
+                </button>
+              )
+            )}
+
+            {cita && (
+              <div className="promotor-success-actions">
+                {seleccionada.reprogramaciones_restantes > 0 && (
+                  <button type="button" className="promotor-secondary-button" disabled={procesando}
+                    onClick={() => navigate(
+                      `/promotor/agendamiento?dni=${dniBuscado}&consulta=${seleccionada.id_consulta}&reprogramar=${cita.id_cita}`,
+                    )}>
+                    Reprogramar cita
+                  </button>
+                )}
+                {cancelando ? (
+                  <form onSubmit={evento => {
+                    evento.preventDefault()
+                    void operar(async () => {
+                      const cancelacion = await promotorService.cancelar(cita.id_cita, motivo.trim())
+                      if (!cancelacion.exito) throw new Error(cancelacion.mensaje ?? 'No se canceló la cita.')
+                      setCancelando(false)
+                    })
+                  }}>
+                    <label>Motivo de cancelación (opcional)
+                      <input value={motivo} maxLength={250} disabled={procesando}
+                        onChange={evento => setMotivo(evento.target.value)} />
+                    </label>
+                    <button type="submit" className="promotor-primary-button" disabled={procesando}>
+                      Confirmar cancelación
+                    </button>
+                    <button type="button" className="promotor-secondary-button" disabled={procesando}
+                      onClick={() => setCancelando(false)}>
+                      Volver
+                    </button>
+                  </form>
+                ) : (
+                  <button type="button" className="promotor-secondary-button" disabled={procesando}
+                    onClick={() => setCancelando(true)}>
+                    Cancelar cita
+                  </button>
+                )}
+              </div>
             )}
 
             {seleccionada.estado_consulta ===

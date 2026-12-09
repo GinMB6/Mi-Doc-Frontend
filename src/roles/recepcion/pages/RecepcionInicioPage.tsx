@@ -8,12 +8,12 @@ import {
   Users,
 } from 'lucide-react'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 
 import RecepcionLayout from '../components/RecepcionLayout'
-import { recepcionService } from '../../../services/recepcionService'
-import type { CitaRecepcion } from '../../../services/recepcionService'
+import { opcionesAgendaRecepcion } from '../../../services/recepcionService'
 import { fechaActualLima } from '../../../services/clienteService'
 import { obtenerSesion } from '../../../services/api'
 
@@ -23,11 +23,6 @@ function RecepcionInicioPage() {
   const navigate = useNavigate()
 
   const [dni, setDni] = useState('')
-  const [citas, setCitas] = useState<CitaRecepcion[]>([])
-  const [cargando, setCargando] = useState(true)
-  const [error, setError] = useState('')
-  const [revision, setRevision] = useState(0)
-
   const usuario = obtenerSesion()?.usuario
   const nombre = usuario?.nombres.split(' ')[0]
   const hoy = fechaActualLima()
@@ -39,31 +34,10 @@ function RecepcionInicioPage() {
     year: 'numeric',
   }).format(new Date())
 
-  useEffect(() => {
-    let vigente = true
-
-    setCargando(true)
-    setError('')
-
-    recepcionService.listarCitas(hoy)
-      .then(datos => {
-        if (vigente) setCitas(datos)
-      })
-      .catch(e => {
-        if (vigente) {
-          setError(
-            e instanceof Error
-              ? e.message
-              : 'No se pudo cargar la agenda.'
-          )
-        }
-      })
-      .finally(() => {
-        if (vigente) setCargando(false)
-      })
-
-    return () => { vigente = false }
-  }, [hoy, revision])
+  const agenda = useQuery(opcionesAgendaRecepcion(hoy))
+  const citas = agenda.data ?? []
+  const cargando = agenda.isPending
+  const error = agenda.error?.message
 
   const buscarCliente = () => {
     if (!/^\d{8}$/.test(dni.trim())) return
@@ -200,7 +174,7 @@ function RecepcionInicioPage() {
             <button
               type="button"
               className="recepcion-primary-small"
-              onClick={() => setRevision(actual => actual + 1)}
+              onClick={() => void agenda.refetch({ cancelRefetch: false })}
             >
               Intentar nuevamente
             </button>
@@ -220,7 +194,7 @@ function RecepcionInicioPage() {
                 <div>
                   <span>{indicador.titulo}</span>
                   <strong>
-                    {cargando || error ? '—' : indicador.valor}
+                    {cargando || (error && !agenda.data) ? '—' : indicador.valor}
                   </strong>
                 </div>
               </article>

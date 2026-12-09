@@ -137,12 +137,13 @@ function PromotorComprasPage() {
       }
 
       if (estadoPago === 'PAGADA' && voucher) {
-        await promotorService.confirmarPago(
+        const pago = await promotorService.confirmarPago(
           consultaActual,
           numeroOperacion,
           voucher
         )
 
+        if (!pago.exito) throw new Error(pago.mensaje ?? 'No se confirmó el pago POS.')
         setPagoReal('PAGADA')
       }
 

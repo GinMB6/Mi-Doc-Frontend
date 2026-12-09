@@ -1,4 +1,4 @@
-import { obtenerSesion } from './api'
+import { invalidarContextoPerfil, obtenerSesion } from './api'
 import type { Rol } from './api'
 
 import { limpiarCache } from './cacheService'
@@ -121,6 +121,7 @@ export function seleccionarPerfil(
   // Invalidar la información del perfil anterior.
 
   if (perfilAnterior !== perfil) {
+    invalidarContextoPerfil()
     limpiarCache()
   }
 

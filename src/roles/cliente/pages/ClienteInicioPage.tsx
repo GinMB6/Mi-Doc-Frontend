@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 
 import {
   ArrowRight,
@@ -13,71 +14,26 @@ import { useNavigate } from 'react-router-dom'
 import ClienteLayout from '../components/ClienteLayout'
 
 import {
-  clienteService,
+  opcionesObtenerPerfil, opcionesListarConsultas, opcionesListarCitas,
   fechaActualLima,
   formatearFecha,
   formatearHora,
 } from '../../../services/clienteService'
 
-import type {
-  PerfilCliente,
-  CitaCliente,
-} from '../../../services/clienteService'
-
-import type {
-  Consulta,
-} from '../../../services/promotorService'
-
 import '../styles/ClienteInicioPage.css'
 
 function ClienteInicioPage() {
   const navigate = useNavigate()
+  const [ahora] = useState(Date.now)
 
-  const [perfil, setPerfil] =
-    useState<PerfilCliente | null>(null)
-
-  const [consultas, setConsultas] =
-    useState<Consulta[]>([])
-
-  const [citas, setCitas] =
-    useState<CitaCliente[]>([])
-
-  const [cargando, setCargando] =
-    useState(true)
-
-  const [error, setError] =
-    useState('')
-
-  useEffect(() => {
-    let vigente = true
-
-    Promise.all([
-      clienteService.obtenerPerfil(),
-      clienteService.listarConsultas(),
-      clienteService.listarCitas(),
-    ])
-      .then(([datosPerfil, datosConsultas, datosCitas]) => {
-        if (!vigente) return
-
-        setPerfil(datosPerfil)
-        setConsultas(datosConsultas)
-        setCitas(datosCitas)
-      })
-      .catch((e: Error) => {
-        if (vigente) {
-          setError(e.message)
-        }
-      })
-      .finally(() => {
-        if (vigente) {
-          setCargando(false)
-        }
-      })
-
-    return () => {
-      vigente = false
-    }
-  }, [])
+  const consultaPerfil = useQuery(opcionesObtenerPerfil())
+  const consultaConsultas = useQuery(opcionesListarConsultas())
+  const consultaCitas = useQuery(opcionesListarCitas())
+  const perfil = consultaPerfil.data
+  const consultas = consultaConsultas.data ?? []
+  const citas = consultaCitas.data ?? []
+  const cargando = [consultaPerfil, consultaConsultas, consultaCitas].some(q => q.isPending)
+  const error = (consultaPerfil.error ?? consultaConsultas.error ?? consultaCitas.error)?.message
 
   const hoy = fechaActualLima()
 
@@ -128,7 +84,7 @@ function ClienteInicioPage() {
       (cita) =>
         cita.estado === 'AGENDADA' &&
         new Date(cita.fecha_inicio).getTime()
-          > Date.now()
+          > ahora
     )
     .sort(
       (a, b) =>
@@ -478,11 +434,11 @@ function ClienteInicioPage() {
 
                 <div>
                   <strong>
-                    Disponibilidad médica
+                    Agendar cita
                   </strong>
 
                   <span>
-                    Consulta los horarios disponibles
+                    Consulta horarios y reserva con o sin una consulta adquirida
                   </span>
                 </div>
 

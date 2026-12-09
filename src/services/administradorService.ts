@@ -1,7 +1,7 @@
 import { api, apiGet, apiPost } from './api'
 
 import { queryClient } from './queryClient'
-import { obtenerSesion } from './api'
+import { contextoSesion } from './api'
 
 import type { Rol } from './api'
 import type { CitaRecepcion } from './recepcionService'
@@ -132,21 +132,16 @@ async function ejecutarCambio<T>(
   solicitar: () => Promise<T>,
   recursos: string[],
 ): Promise<T> {
-  const id = obtenerSesion()?.usuario.idUsuario
-  const perfil = sessionStorage.getItem('midoc_perfil_activo')
-  if (!id) throw new Error('Debes iniciar sesión nuevamente.')
-  try {
-    return await solicitar()
-  } finally {
-    if (obtenerSesion()?.usuario.idUsuario === id &&
-        sessionStorage.getItem('midoc_perfil_activo') === perfil) {
-      void queryClient.invalidateQueries({
-        predicate: ({ queryKey: k }) =>
-          k[0] === 'midoc' && k[1] === id && k[2] === perfil &&
-          k[3] === 'admin' && recursos.includes(String(k[4])),
-      })
-    }
+  const contexto = contextoSesion()
+  const resultado = await solicitar()
+  if (contexto === contextoSesion()) {
+    await queryClient.invalidateQueries({
+      predicate: ({ queryKey: k }) =>
+        k[0] === 'midoc' && k[1] === contexto && k[2] === 'admin' &&
+        recursos.includes(String(k[3])),
+    })
   }
+  return resultado
 }
 
 // ==========================================

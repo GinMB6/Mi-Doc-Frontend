@@ -35,6 +35,7 @@ function fechaLima() {
 function PromotorAgendamientoPage() {
   const navigate = useNavigate()
   const [params] = useSearchParams()
+  const citaObjetivo = Number(params.get('reprogramar')) || 0
 
   const [dni, setDni] = useState(
     params.get('dni') ?? ''
@@ -68,6 +69,7 @@ function PromotorAgendamientoPage() {
   } | null>(null)
 
   const [cargando, setCargando] = useState(false)
+  const [motivo, setMotivo] = useState('')
   const [error, setError] = useState('')
   const [mensaje, setMensaje] = useState('')
   const [busquedaRealizada, setBusquedaRealizada] =
@@ -99,7 +101,12 @@ function PromotorAgendamientoPage() {
 
     promotorService.listarEspecialidades(idSede)
       .then((datos) => {
-        if (vigente) setEspecialidades(datos)
+        if (!vigente) return
+        setEspecialidades(datos)
+        const nombre = cliente?.citas.find(c => c.id_cita === citaObjetivo)?.doctor?.especialidad?.nombre
+        if (nombre) {
+          setIdEspecialidad(datos.find(especialidad => especialidad.nombre === nombre)?.id_especialidad ?? 0)
+        }
       })
       .catch((e: Error) => {
         if (vigente) setError(e.message)
@@ -108,7 +115,7 @@ function PromotorAgendamientoPage() {
     return () => {
       vigente = false
     }
-  }, [idSede])
+  }, [idSede, cliente, citaObjetivo])
 
   function limpiarHorarios() {
     setDoctores([])
@@ -132,6 +139,18 @@ function PromotorAgendamientoPage() {
       const datos =
         await promotorService.buscarCliente(dni)
 
+      if (citaObjetivo) {
+        const cita = datos.citas.find(c => c.id_cita === citaObjetivo && c.estado === 'AGENDADA')
+        const asociada = datos.consultas.find(c => c.id_consulta === cita?.id_consulta)
+        if (!cita || !asociada || asociada.reprogramaciones_restantes < 1 ||
+            Date.parse(cita.fecha_inicio) <= Date.now()) {
+          throw new Error('La cita ya no está disponible para reprogramación.')
+        }
+        setIdConsulta(asociada.id_consulta)
+        setIdSede(cita.id_sede)
+        setCliente(datos)
+        return
+      }
       setCliente(datos)
 
       const disponibles = datos.consultas.filter(
@@ -159,6 +178,8 @@ function PromotorAgendamientoPage() {
   const consulta = cliente?.consultas.find(
     (c) => c.id_consulta === idConsulta
   )
+
+  const citaActual = cliente?.citas.find(c => c.id_cita === citaObjetivo)
 
   async function buscarHorarios() {
     setError('')
@@ -189,13 +210,12 @@ function PromotorAgendamientoPage() {
     setCargando(true)
 
     try {
-      setDoctores(
-        await promotorService.obtenerDisponibilidad(
-          idSede,
-          idEspecialidad,
-          fecha
-        )
+      const disponibles = await promotorService.obtenerDisponibilidad(
+        idSede, idEspecialidad, fecha,
       )
+      setDoctores(citaActual
+        ? disponibles.filter(doctor => doctor.idDoctor === citaActual.id_doctor)
+        : disponibles)
 
       setBusquedaRealizada(true)
     } catch (e) {
@@ -216,24 +236,25 @@ function PromotorAgendamientoPage() {
     setCargando(true)
 
     try {
-      const resultado =
-        await promotorService.agendar(
+      const resultado = citaActual
+        ? await promotorService.reprogramar(citaActual.id_cita, seleccion.fechaInicio, motivo.trim())
+        : await promotorService.agendar(
           consulta.id_consulta,
           seleccion.idDoctor,
           seleccion.fechaInicio
         )
 
-      if (!resultado.exito || !resultado.id_cita) {
+      if (!resultado.exito || (!resultado.id_cita && !citaActual)) {
         throw new Error(
           resultado.mensaje ??
           'No se pudo confirmar la cita.'
         )
       }
 
-      setIdCita(resultado.id_cita)
+      setIdCita(resultado.id_cita ?? citaActual?.id_cita ?? null)
 
       setMensaje(
-        'La cita fue registrada correctamente.'
+        citaActual ? 'La cita fue reprogramada.' : 'La cita fue registrada correctamente.'
       )
     } catch (e) {
       setError(
@@ -370,16 +391,16 @@ function PromotorAgendamientoPage() {
           <section className="promotor-section-card">
             <div className="promotor-section-heading">
               <span>Paso 2</span>
-              <h2>Seleccionar consulta</h2>
+              <h2>{citaActual ? 'Reprogramar cita' : 'Seleccionar consulta'}</h2>
             </div>
 
             <div className="promotor-form-grid">
               <label>
-                Consulta disponible
+                {citaActual ? 'Consulta asociada' : 'Consulta disponible'}
 
                 <select
                   value={idConsulta}
-                  disabled={cargando}
+                  disabled={cargando || Boolean(citaActual)}
                   onChange={(e) => {
                     setIdConsulta(Number(e.target.value))
                     limpiarHorarios()
@@ -392,7 +413,8 @@ function PromotorAgendamientoPage() {
                   {cliente.consultas
                     .filter(
                       (c) =>
-                        c.estado_consulta === 'DISPONIBLE'
+                        citaActual ? c.id_consulta === citaActual.id_consulta
+                          : c.estado_consulta === 'DISPONIBLE'
                     )
                     .map((c) => (
                       <option
@@ -441,7 +463,7 @@ function PromotorAgendamientoPage() {
 
                   <select
                     value={idSede}
-                    disabled={cargando}
+                    disabled={cargando || Boolean(citaActual)}
                     onChange={(e) => {
                       setIdSede(Number(e.target.value))
                       setIdEspecialidad(0)
@@ -469,7 +491,7 @@ function PromotorAgendamientoPage() {
 
                   <select
                     value={idEspecialidad}
-                    disabled={!idSede || cargando}
+                    disabled={!idSede || cargando || Boolean(citaActual)}
                     onChange={(e) => {
                       setIdEspecialidad(
                         Number(e.target.value)
@@ -628,6 +650,13 @@ function PromotorAgendamientoPage() {
                   Consulta N.º {idConsulta}
                 </p>
 
+                {citaActual && (
+                  <label>
+                    Motivo de la reprogramación (opcional)
+                    <input value={motivo} maxLength={250} disabled={cargando}
+                      onChange={e => setMotivo(e.target.value)} />
+                  </label>
+                )}
                 <button
                   className="promotor-primary-button large"
                   disabled={cargando}
@@ -636,7 +665,7 @@ function PromotorAgendamientoPage() {
                   <CalendarPlus size={17} />
                   {cargando
                     ? 'Registrando...'
-                    : 'Confirmar agendamiento'}
+                    : citaActual ? 'Confirmar reprogramación' : 'Confirmar agendamiento'}
                 </button>
               </section>
             )}

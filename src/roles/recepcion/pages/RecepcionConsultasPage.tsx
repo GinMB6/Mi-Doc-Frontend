@@ -73,7 +73,7 @@ function RecepcionConsultasPage() {
   function puedeConfirmar(consulta: Consulta) {
     return (
       consulta.estado_pago === 'PENDIENTE' &&
-      consulta.canal === 'CLINICA' &&
+      ['CLINICA', 'WEB'].includes(consulta.canal) &&
       ['DISPONIBLE', 'AGENDADA'].includes(consulta.estado_consulta) &&
       consulta.fecha_vencimiento.slice(0, 10) >= fechaActualLima()
     )
@@ -563,6 +563,7 @@ function RecepcionConsultasPage() {
 
                 <div className="recepcion-payment-warning">
                   Confirma únicamente si el pago fue recibido y verificado.
+                  {pago.canal === 'WEB' && ' Para reservas WEB, cobra primero con el POS de la clínica.'}
                   La operación quedará registrada con tu usuario y fecha.
                 </div>
               </div>

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { obtenerSesion, apiGet } from '../../../services/api'
+import { contextoSesion, obtenerSesion, apiGet } from '../../../services/api'
 import {
   History, Search, Eye, X, Wallet,
   CheckCircle2, CreditCard, Receipt,
@@ -46,9 +46,9 @@ function AdministradorHistorialPage() {
   const [errorVoucher, setErrorVoucher] = useState('')
 
   const usuario = obtenerSesion()?.usuario
-  const perfil = sessionStorage.getItem('midoc_perfil_activo')
+  const contexto = contextoSesion()
   const consulta = useQuery({
-    queryKey: ['midoc', usuario?.idUsuario, perfil, 'admin', 'historial-pagos'],
+    queryKey: ['midoc', contexto, 'admin', 'historial-pagos'],
     queryFn: () => apiGet<OperacionPago[]>('/api/admin/historial/pagos'),
     enabled: Boolean(usuario),
   })

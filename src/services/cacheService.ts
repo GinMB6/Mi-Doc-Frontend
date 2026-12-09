@@ -1,4 +1,4 @@
-import { obtenerSesion } from './api'
+import { contextoSesion, obtenerSesion } from './api'
 import { limpiarQueryCache } from './queryClient'
 
 // ==========================================
@@ -48,18 +48,7 @@ function sincronizarIdentidad(): string | null {
 
   const sesion = obtenerSesion()
 
-  const perfil = sessionStorage.getItem(
-    'midoc_perfil_activo'
-  )
-
-  const identidad = sesion
-    ? JSON.stringify([
-        sesion.usuario.idUsuario,
-        sesion.usuario.rol,
-        sesion.accessToken,
-        perfil,
-      ])
-    : null
+  const identidad = sesion ? contextoSesion() : null
 
   if (identidad !== identidadActual) {
 

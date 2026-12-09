@@ -1,3 +1,5 @@
+import { limpiarQueryCache } from './queryClient'
+
 export type Rol =
   | 'ADMINISTRADOR'
   | 'DOCTOR'
@@ -39,6 +41,17 @@ let renovacionPendiente:
   Promise<SesionMiDoc> | null = null
 
 let versionSesion = 0
+let idSesionLocal = 0
+
+export function invalidarContextoPerfil(): void {
+  idSesionLocal += 1
+}
+
+export function contextoSesion(): string {
+  const usuario = obtenerSesion()?.usuario
+  return JSON.stringify([idSesionLocal, usuario?.idUsuario, usuario?.rol,
+    sessionStorage.getItem('midoc_perfil_activo') ?? usuario?.rol])
+}
 
 const ROLES_VALIDOS: Rol[] = [
   'ADMINISTRADOR',
@@ -103,6 +116,13 @@ export function guardarSesion(
     )
   }
 
+  const anterior = obtenerSesion()?.usuario
+  if (!anterior || anterior.idUsuario !== sesion.usuario.idUsuario ||
+      anterior.rol !== sesion.usuario.rol ||
+      anterior.perfiles.join(',') !== sesion.usuario.perfiles.join(',')) {
+    idSesionLocal += 1
+    limpiarQueryCache()
+  }
   versionSesion += 1
 
   sessionStorage.setItem(
@@ -128,6 +148,8 @@ export function guardarSesion(
 
 export function cerrarSesion(): void {
   versionSesion += 1
+  idSesionLocal += 1
+  limpiarQueryCache()
 
   renovacionPendiente = null
 
@@ -405,6 +427,12 @@ async function ejecutarApi<T>(
     )
   }
 
+  const contextoInicial = contextoSesion()
+  const verificarContexto = () => {
+    if (autenticado && contextoInicial !== contextoSesion()) {
+      throw new ApiError('La sesión o el perfil ha cambiado.', 401)
+    }
+  }
   let tokenUtilizado: string | null = null
   let idUsuarioInicial: number | null = null
 
@@ -426,6 +454,11 @@ async function ejecutarApi<T>(
       sesion = await renovarSesion()
     }
 
+    verificarContexto()
+    const perfil = sessionStorage.getItem('midoc_perfil_activo')
+    if (perfil && sesion.usuario.perfiles.includes(perfil as Rol)) {
+      headers.set('X-MiDoc-Perfil', perfil)
+    }
     tokenUtilizado = sesion.accessToken
 
     headers.set(
@@ -441,6 +474,8 @@ async function ejecutarApi<T>(
       headers,
     }
   )
+
+  verificarContexto()
 
   if (
     respuesta.status === 401 &&
@@ -464,6 +499,7 @@ async function ejecutarApi<T>(
         ? sesionActual
         : await renovarSesion()
 
+    verificarContexto()
     headers.set(
       'Authorization',
       `Bearer ${sesionRenovada.accessToken}`
@@ -477,6 +513,7 @@ async function ejecutarApi<T>(
       }
     )
 
+    verificarContexto()
     if (respuesta.status === 401) {
       const vigente = obtenerSesion()
 
@@ -499,6 +536,7 @@ async function ejecutarApi<T>(
     () => respuesta.json().catch(() => null)
   )
 
+  verificarContexto()
   if (!respuesta.ok) {
     const mensaje =
       datos?.error ??

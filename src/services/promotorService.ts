@@ -1,33 +1,13 @@
-import {
-  apiGet,
-  obtenerSesion,
-  apiPost,
-  apiFormulario,
-} from './api'
+import { apiPost, apiFormulario, apiGet } from './api'
+import { consultar, modificar, opcionesConsulta } from './consultasApi'
 
-import { queryClient } from './queryClient'
-
-function clavePromotor() {
-  const sesion = obtenerSesion()
-  if (!sesion) throw new Error('Sesión no disponible.')
-  return ['promotor', sesion.usuario.idUsuario, sessionStorage.getItem('midoc_perfil_activo')] as const
-}
-
-function consultar<T>(ruta: string, vigencia: number): Promise<T> {
-  return queryClient.fetchQuery({
-    queryKey: [...clavePromotor(), ruta],
-    queryFn: ({ signal }) => apiGet<T>(ruta, signal),
-    staleTime: vigencia,
-  })
-}
-
-async function modificar<T>(operacion: () => Promise<T>): Promise<T> {
-  const clave = clavePromotor()
-  try {
-    return await operacion()
-  } finally {
-    await queryClient.invalidateQueries({ queryKey: clave, refetchType: 'none' })
-  }
+export interface DatosClienteNuevo {
+  dni: string
+  nombres: string
+  apellidos: string
+  correo: string
+  telefono: string
+  fechaNacimiento: string
 }
 
 export interface UsuarioCliente {
@@ -70,6 +50,7 @@ export interface Cita {
   fecha_inicio: string
   fecha_fin: string
   estado: string
+  doctor?: { especialidad?: { nombre: string } }
 }
 
 export interface ResultadoCliente {
@@ -118,6 +99,9 @@ export interface ResultadoOperacion {
   estado_pago?: string
 }
 
+export const opcionesClientePromotor = (dni: string) =>
+  opcionesConsulta<ResultadoCliente>(`/api/promotor/clientes/${dni}`, 15_000)
+
 export const promotorService = {
   buscarCliente(dni: string) {
     if (!/^\d{8}$/.test(dni.trim())) {
@@ -129,6 +113,17 @@ export const promotorService = {
     )
   },
 
+  crearCliente(datos: DatosClienteNuevo) {
+    return modificar(() => apiPost<{ id_cliente: number }>('/api/promotor/clientes', datos),
+      [`/api/promotor/clientes/${datos.dni}`])
+  },
+
+  obtenerVoucher(idConsulta: number) {
+    return apiGet<{ voucherUrl: string; numero_operacion: string }>(
+      `/api/pagos/${idConsulta}/voucher`,
+    )
+  },
+
   registrarCompra(
     idCliente: number,
     precio: number
@@ -136,7 +131,7 @@ export const promotorService = {
     return modificar(() => apiPost<ResultadoCompra>(
       '/api/promotor/compras',
       { idCliente, precio }
-    ))
+    ), ['/api/promotor/clientes'])
   },
 
   confirmarPago(
@@ -156,7 +151,7 @@ export const promotorService = {
     return modificar(() => apiFormulario<ResultadoOperacion>(
       `/api/pagos/bcp/${idConsulta}`,
       formulario
-    ))
+    ), ['/api/promotor/clientes'])
   },
 
   listarSedes() {
@@ -182,8 +177,8 @@ export const promotorService = {
       fecha,
     })
 
-    return apiGet<DoctorDisponible[]>(
-      `/api/promotor/disponibilidad?${parametros}`
+    return consultar<DoctorDisponible[]>(
+      `/api/promotor/disponibilidad?${parametros}`, 0
     )
   },
 
@@ -199,7 +194,7 @@ export const promotorService = {
         idDoctor,
         fechaInicio,
       }
-    ))
+    ), ['/api/promotor/clientes', '/api/promotor/disponibilidad'])
   },
 
   reprogramar(
@@ -214,7 +209,7 @@ export const promotorService = {
         causa: 'CLIENTE',
         motivo,
       }
-    ))
+    ), ['/api/promotor/clientes', '/api/promotor/disponibilidad'])
   },
 
   cancelar(idCita: number, motivo: string) {
@@ -224,6 +219,6 @@ export const promotorService = {
         causa: 'CLIENTE',
         motivo,
       }
-    ))
+    ), ['/api/promotor/clientes', '/api/promotor/disponibilidad'])
   },
 }
