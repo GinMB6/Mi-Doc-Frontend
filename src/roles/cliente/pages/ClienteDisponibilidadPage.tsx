@@ -1,3 +1,6 @@
+import { useHoraActual } from '../../../ui/useHoraActual'
+import ErrorCampo from '../../../ui/ErrorCampo'
+import { enfocarElemento, useErroresCampos } from '../../../ui/useErroresCampos'
 import { ApiError } from '../../../services/api'
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -42,7 +45,7 @@ import '../styles/ClienteConsultasPage.css'
 
 function ClienteDisponibilidadPage() {
   const navigate = useNavigate()
-  const [ahora] = useState(Date.now)
+  const ahora = useHoraActual()
   const [params] = useSearchParams()
 
   const esReprogramacion =
@@ -95,6 +98,10 @@ function ClienteDisponibilidadPage() {
 
   const [error, setError] =
     useState('')
+
+  const { errores, mostrarErrores, limpiarError, describirCampo } =
+    useErroresCampos<'cita-sede' | 'cita-especialidad' | 'cita-fecha'>()
+  const [conflicto, setConflicto] = useState(false)
 
   const [busquedaRealizada, setBusquedaRealizada] =
     useState(false)
@@ -273,33 +280,20 @@ function ClienteDisponibilidadPage() {
     setSeleccion(null)
     setBusquedaRealizada(false)
     setMostrarConfirmacion(false)
+    setConflicto(false)
     setError('')
   }
 
   async function buscarHorarios() {
+    if (cargando || !puedeGestionar) return
     limpiarHorarios()
-
-    if (
-      !puedeGestionar ||
-      !idSede ||
-      !idEspecialidad ||
-      !fecha
-    ) {
-      setError(
-        'Completa todos los datos solicitados.'
-      )
-      return
-    }
-
-    if (
-      fecha < fechaActualLima() ||
-      (consulta && fecha > consulta.fecha_vencimiento.slice(0, 10))
-    ) {
-      setError(
-        'La fecha debe estar dentro de la vigencia de tu consulta.'
-      )
-      return
-    }
+    if (mostrarErrores({
+      'cita-sede': idSede ? undefined : 'Selecciona la sede de atención.',
+      'cita-especialidad': idEspecialidad ? undefined : 'Selecciona la especialidad.',
+      'cita-fecha': !fecha ? 'Ingresa la fecha de atención.' :
+        fecha < fechaActualLima() || (consulta && fecha > consulta.fecha_vencimiento.slice(0, 10))
+          ? 'Elige una fecha dentro de la vigencia de tu consulta.' : undefined,
+    })) return
 
     setCargando(true)
 
@@ -321,6 +315,7 @@ function ClienteDisponibilidadPage() {
       )
 
       setBusquedaRealizada(true)
+      enfocarElemento('titulo-horarios-cita')
     } catch (e) {
       setError(
         e instanceof Error
@@ -335,7 +330,9 @@ function ClienteDisponibilidadPage() {
   async function confirmarCita() {
     if (
       cargando ||
+      conflicto ||
       !seleccion ||
+      new Date(seleccion.horario.fechaInicio).getTime() <= Date.now() ||
       precio === undefined ||
       !puedeGestionar
     ) {
@@ -395,9 +392,10 @@ function ClienteDisponibilidadPage() {
 
       setConfirmada(true)
       setMostrarConfirmacion(false)
+      enfocarElemento('titulo-cita-confirmada')
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
-        limpiarHorarios()
+        setConflicto(true)
         if (esNueva) void tarifa.refetch({ cancelRefetch: false })
       }
       setError(
@@ -419,7 +417,7 @@ function ClienteDisponibilidadPage() {
               <CheckCircle2 size={34} />
             </div>
 
-            <h1>
+            <h1 id="titulo-cita-confirmada" tabIndex={-1}>
               {esReprogramacion
                 ? '¡Cita reprogramada!'
                 : '¡Cita agendada!'}
@@ -719,10 +717,12 @@ function ClienteDisponibilidadPage() {
             <h2>2. Selecciona sede y especialidad</h2>
 
             <div className="consulta-information-grid">
-              <label>
-                Sede
+              <div>
+                <label htmlFor="cita-sede">Sede</label>
 
                 <select
+                  id="cita-sede"
+                  {...describirCampo('cita-sede')}
                   value={idSede}
                   disabled={
                     esReprogramacion || cargando
@@ -731,6 +731,8 @@ function ClienteDisponibilidadPage() {
                     setIdSede(Number(e.target.value))
                     setIdEspecialidad(0)
                     setEspecialidades([])
+                    limpiarError('cita-sede')
+                    limpiarError('cita-especialidad')
                     limpiarHorarios()
                   }}
                 >
@@ -747,12 +749,15 @@ function ClienteDisponibilidadPage() {
                     </option>
                   ))}
                 </select>
-              </label>
+                <ErrorCampo campo="cita-sede" mensaje={errores['cita-sede']} />
+              </div>
 
-              <label>
-                Especialidad
+              <div>
+                <label htmlFor="cita-especialidad">Especialidad</label>
 
                 <select
+                  id="cita-especialidad"
+                  {...describirCampo('cita-especialidad')}
                   value={idEspecialidad}
                   disabled={
                     !idSede ||
@@ -763,6 +768,7 @@ function ClienteDisponibilidadPage() {
                     setIdEspecialidad(
                       Number(e.target.value)
                     )
+                    limpiarError('cita-especialidad')
                     limpiarHorarios()
                   }}
                 >
@@ -779,12 +785,15 @@ function ClienteDisponibilidadPage() {
                     </option>
                   ))}
                 </select>
-              </label>
+                <ErrorCampo campo="cita-especialidad" mensaje={errores['cita-especialidad']} />
+              </div>
 
-              <label>
-                Fecha de atención
+              <div>
+                <label htmlFor="cita-fecha">Fecha de atención</label>
 
                 <input
+                  id="cita-fecha"
+                  {...describirCampo('cita-fecha')}
                   type="date"
                   value={fecha}
                   min={fechaActualLima()}
@@ -795,10 +804,12 @@ function ClienteDisponibilidadPage() {
                   disabled={cargando}
                   onChange={(e) => {
                     setFecha(e.target.value)
+                    limpiarError('cita-fecha')
                     limpiarHorarios()
                   }}
                 />
-              </label>
+                <ErrorCampo campo="cita-fecha" mensaje={errores['cita-fecha']} />
+              </div>
             </div>
 
             {esReprogramacion && (
@@ -812,15 +823,11 @@ function ClienteDisponibilidadPage() {
               <button
                 type="button"
                 className="consulta-primary-button"
-                disabled={
-                  cargando ||
-                  !idSede ||
-                  !idEspecialidad
-                }
+                disabled={cargando}
                 onClick={buscarHorarios}
               >
                 <Search size={17} />
-                Buscar disponibilidad
+                {cargando ? 'Procesando…' : 'Buscar disponibilidad'}
               </button>
             </div>
           </article>
@@ -828,7 +835,7 @@ function ClienteDisponibilidadPage() {
 
         {busquedaRealizada && (
           <section className="consultas-list">
-            <h2>3. Selecciona médico y horario</h2>
+            <h2 id="titulo-horarios-cita" tabIndex={-1}>3. Selecciona médico y horario</h2>
 
             {doctores.every(
               (d) => d.horarios.length === 0
@@ -877,7 +884,7 @@ function ClienteDisponibilidadPage() {
                       <button
                         type="button"
                         key={horario.fechaInicio}
-                        disabled={cargando}
+                        disabled={cargando || conflicto || new Date(horario.fechaInicio).getTime() <= ahora}
                         aria-pressed={activo}
                         className={
                           activo
@@ -1012,18 +1019,19 @@ function ClienteDisponibilidadPage() {
                 <button
                   type="button"
                   className="consulta-primary-button"
-                  disabled={cargando || precio === undefined}
-                  onClick={() =>
+                  disabled={cargando || precio === undefined || conflicto}
+                  onClick={() => {
                     setMostrarConfirmacion(true)
-                  }
+                    enfocarElemento('titulo-confirmar-cita')
+                  }}
                 >
-                  Continuar
+                  Revisar cita
                 </button>
               </div>
             ) : (
               <div className="consulta-message">
                 <div>
-                  <strong>Confirmar operación</strong>
+                  <h3 id="titulo-confirmar-cita" tabIndex={-1}>Confirmar operación</h3>
 
                   <p>
                     {esReprogramacion
@@ -1054,12 +1062,12 @@ function ClienteDisponibilidadPage() {
                   <button
                     type="button"
                     className="consulta-primary-button"
-                    disabled={cargando}
-                    onClick={confirmarCita}
+                    disabled={cargando || (!conflicto && (precio === undefined || new Date(seleccion.horario.fechaInicio).getTime() <= ahora))}
+                    onClick={conflicto ? buscarHorarios : confirmarCita}
                   >
                     <CheckCircle2 size={17} />
 
-                    {cargando
+                    {conflicto ? 'Actualizar horarios' : cargando
                       ? 'Procesando...'
                       : esReprogramacion
                         ? 'Confirmar reprogramación'

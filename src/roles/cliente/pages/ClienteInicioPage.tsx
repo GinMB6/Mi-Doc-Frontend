@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useHoraActual } from '../../../ui/useHoraActual'
 import { useQuery } from '@tanstack/react-query'
 
 import {
@@ -24,7 +24,7 @@ import '../styles/ClienteInicioPage.css'
 
 function ClienteInicioPage() {
   const navigate = useNavigate()
-  const [ahora] = useState(Date.now)
+  const ahora = useHoraActual()
 
   const consultaPerfil = useQuery(opcionesObtenerPerfil())
   const consultaConsultas = useQuery(opcionesListarConsultas())
