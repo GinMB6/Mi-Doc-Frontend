@@ -3,7 +3,6 @@ import type { ReactNode } from 'react'
 import { NavLink } from 'react-router-dom'
 import {
   CalendarDays,
-  ChevronRight,
   ClipboardList,
   HeartPulse,
   Home,
@@ -16,7 +15,7 @@ import {
 
 import '../styles/ClienteLayout.css'
 
-import { useState } from 'react'
+import { useMenuLateral } from '../../../ui/useMenuLateral'
 
 interface ClienteLayoutProps {
   children: ReactNode
@@ -26,11 +25,7 @@ interface ClienteLayoutProps {
 function ClienteLayout({
   children,
 }: ClienteLayoutProps) {
-  const [menuAbierto, setMenuAbierto] = useState(false)
-
-  const cerrarMenu = () => {
-    setMenuAbierto(false)
-  }
+  const { menuAbierto, botonMenu, cerrarMenu, alternarMenu } = useMenuLateral('cliente-sidebar', 900)
 
   const cerrarSesion = () => {
     cerrarMenu()
@@ -40,6 +35,7 @@ function ClienteLayout({
   return (
     <div className="cliente-layout">
       <aside
+        id="cliente-sidebar"
         className={`cliente-sidebar ${
           menuAbierto ? 'cliente-sidebar-open' : ''
         }`}
@@ -68,7 +64,7 @@ function ClienteLayout({
           </button>
         </div>
 
-        <nav className="cliente-navigation">
+        <nav className="cliente-navigation" aria-label="Menú del cliente">
           <span className="cliente-navigation-title">
             Menú principal
           </span>
@@ -127,10 +123,7 @@ function ClienteLayout({
         </nav>
 
         <div className="cliente-sidebar-footer">
-          <button
-            type="button"
-            className="cliente-profile"
-          >
+          <div className="cliente-profile">
             <div className="cliente-avatar">
               <UserRound size={19} />
             </div>
@@ -139,9 +132,7 @@ function ClienteLayout({
               <strong>Mi perfil</strong>
               <span>Cliente MiDoc</span>
             </div>
-
-            <ChevronRight size={17} />
-          </button>
+          </div>
 
           <button
             type="button"
@@ -158,18 +149,22 @@ function ClienteLayout({
         <button
           type="button"
           className="cliente-sidebar-overlay"
+          tabIndex={-1}
           onClick={cerrarMenu}
           aria-label="Cerrar menú"
         />
       )}
 
       <section className="cliente-main">
-        <header className="cliente-topbar">
+        <header className="cliente-topbar" inert={menuAbierto}>
           <button
             type="button"
             className="cliente-menu-button"
-            onClick={() => setMenuAbierto(true)}
-            aria-label="Abrir menú"
+            ref={botonMenu}
+            onClick={alternarMenu}
+            aria-label={menuAbierto ? 'Cerrar menú' : 'Abrir menú'}
+            aria-expanded={menuAbierto}
+            aria-controls="cliente-sidebar"
           >
             <Menu size={22} />
           </button>
@@ -194,9 +189,9 @@ function ClienteLayout({
           </div>
         </header>
 
-        <div className="cliente-content">
+        <main className="cliente-content" inert={menuAbierto}>
           {children}
-        </div>
+        </main>
       </section>
     </div>
   )

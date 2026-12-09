@@ -1,5 +1,6 @@
 import { cerrarSesionMiDoc } from '../../../services/authService'
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
+import { useMenuLateral } from '../../../ui/useMenuLateral'
 import {
   History, LayoutDashboard, LogOut,
   Menu, ShieldCheck, UserCog, X,
@@ -33,15 +34,13 @@ const enlaces = [
 ]
 
 function AdministradorLayout({ children }: AdministradorLayoutProps) {
-  const [menuAbierto, setMenuAbierto] = useState(false)
+  const { menuAbierto, botonMenu, cerrarMenu, alternarMenu } = useMenuLateral('admin-sidebar', 800)
 
   const usuario = obtenerSesion()?.usuario
 
   const nombre = usuario
     ? `${usuario.nombres} ${usuario.apellidos}`
     : 'Administrador'
-
-  const cerrarMenu = () => setMenuAbierto(false)
 
   function salir() {
     cerrarMenu()
@@ -54,7 +53,8 @@ function AdministradorLayout({ children }: AdministradorLayoutProps) {
       <button
         type="button"
         className="admin-mobile-menu"
-        onClick={() => setMenuAbierto(actual => !actual)}
+        ref={botonMenu}
+        onClick={alternarMenu}
         aria-label={menuAbierto ? 'Cerrar menú' : 'Abrir menú'}
         aria-expanded={menuAbierto}
         aria-controls="admin-sidebar"
@@ -66,6 +66,7 @@ function AdministradorLayout({ children }: AdministradorLayoutProps) {
         <button
           type="button"
           className="admin-sidebar-overlay"
+          tabIndex={-1}
           onClick={cerrarMenu}
           aria-label="Cerrar menú"
         />
@@ -138,7 +139,7 @@ function AdministradorLayout({ children }: AdministradorLayoutProps) {
         </div>
       </aside>
 
-      <main className="admin-main">
+      <main className="admin-main" inert={menuAbierto}>
         {children}
       </main>
 
