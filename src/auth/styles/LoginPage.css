@@ -537,7 +537,7 @@ button {
       rgba(77, 34, 126, 0.66) 38%,
       rgba(91, 43, 145, 0.28) 100%
     ),
-    url('../../assets/images/doctora-midoc.png');
+    url('../../assets/images/doctora-midoc.webp');
 
   background-size: cover;
   background-position: center;
