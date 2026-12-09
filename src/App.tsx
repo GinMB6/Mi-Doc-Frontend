@@ -1,7 +1,12 @@
 import AppRouter from './routes/AppRouter'
+import { LimiteCargaRuta } from './routes/CargaRuta'
 
 function App() {
-  return <AppRouter />
+  return (
+    <LimiteCargaRuta>
+      <AppRouter />
+    </LimiteCargaRuta>
+  )
 }
 
 export default App
