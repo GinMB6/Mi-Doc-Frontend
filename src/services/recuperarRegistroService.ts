@@ -49,15 +49,24 @@ async function completar(token: string, datos: DatosClienteRegistro) {
 
 let confirmacion: Promise<string> | null = null
 
-export function procesarConfirmacionRegistro(): Promise<string> | null {
-  if (confirmacion) return confirmacion
+function leerConfirmacionRegistro() {
   const hash = new URLSearchParams(window.location.hash.slice(1))
   const query = new URLSearchParams(window.location.search)
   const token = hash.get('access_token')
   const tipo = hash.get('type')
   const error = hash.has('error') || hash.has('error_description') ||
     query.has('error') || query.has('error_description')
-  if (!token && !error && !query.has('code')) return null
+  return { token, tipo, error, solicitada: Boolean(token || error || query.has('code')) }
+}
+
+export function hayConfirmacionRegistro() {
+  return confirmacion !== null || leerConfirmacionRegistro().solicitada
+}
+
+export function procesarConfirmacionRegistro(): Promise<string> | null {
+  if (confirmacion) return confirmacion
+  const { token, tipo, error, solicitada } = leerConfirmacionRegistro()
+  if (!solicitada) return null
   window.history.replaceState(window.history.state, '', window.location.pathname)
   confirmacion = (async () => {
     if (error || !token || tipo !== 'signup') {
@@ -68,7 +77,9 @@ export function procesarConfirmacionRegistro(): Promise<string> | null {
       throw new Error('Vuelve a la pestaña donde iniciaste el registro y pulsa «Ya confirmé mi correo». Si expiró, inicia nuevamente el formulario.')
     }
     return completar(token, pendiente)
-  })()
+  })().finally(() => {
+    confirmacion = null
+  })
   return confirmacion
 }
 
