@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { useHoraActual } from '../../../ui/useHoraActual'
 import {
   ArrowRight, CalendarCheck, CalendarDays,
   CheckCircle2, Clock3, UserRound,
@@ -9,19 +10,15 @@ import DoctorLayout from '../components/DoctorLayout'
 import { obtenerSesion } from '../../../services/api'
 import { fechaActualLima } from '../../../services/clienteService'
 import {
-  doctorService, obtenerInicioCita, formatearHoraDoctor,
+  opcionesAgendaDoctor, obtenerInicioCita, formatearHoraDoctor,
 } from '../../../services/doctorService'
-import type { CitaDoctor } from '../../../services/doctorService'
 
 import '../styles/DoctorPages.css'
 
 function DoctorInicioPage() {
   const navigate = useNavigate()
 
-  const [citas, setCitas] = useState<CitaDoctor[]>([])
-  const [cargando, setCargando] = useState(true)
-  const [error, setError] = useState('')
-  const [revision, setRevision] = useState(0)
+  const horaActual = useHoraActual()
 
   const usuario = obtenerSesion()?.usuario
   const nombre = usuario?.nombres.split(' ')[0]
@@ -34,38 +31,17 @@ function DoctorInicioPage() {
     year: 'numeric',
   }).format(new Date())
 
-  useEffect(() => {
-    let vigente = true
-
-    setCargando(true)
-    setError('')
-
-    doctorService.consultarAgenda(hoy)
-      .then(respuesta => {
-        if (vigente) setCitas(respuesta.citas)
-      })
-      .catch(e => {
-        if (vigente) {
-          setError(
-            e instanceof Error
-              ? e.message
-              : 'No se pudo cargar la agenda médica.'
-          )
-        }
-      })
-      .finally(() => {
-        if (vigente) setCargando(false)
-      })
-
-    return () => { vigente = false }
-  }, [hoy, revision])
+  const agenda = useQuery(opcionesAgendaDoctor(hoy))
+  const citas = agenda.data?.citas ?? []
+  const cargando = agenda.isPending
+  const error = agenda.error?.message
 
   const atendidas = citas.filter(c => c.estado === 'ATENDIDA')
 
   const proximaCita = citas
     .filter(c =>
       c.estado === 'AGENDADA' &&
-      obtenerInicioCita(c).getTime() > Date.now()
+      obtenerInicioCita(c).getTime() > horaActual
     )
     .sort((a, b) =>
       obtenerInicioCita(a).getTime() -
@@ -134,7 +110,7 @@ function DoctorInicioPage() {
             <button
               type="button"
               className="doctor-view-button"
-              onClick={() => setRevision(actual => actual + 1)}
+              onClick={() => void agenda.refetch({ cancelRefetch: false })}
             >
               Intentar nuevamente
             </button>
@@ -154,7 +130,7 @@ function DoctorInicioPage() {
                 <div>
                   <span>{indicador.titulo}</span>
                   <strong>
-                    {cargando || error ? '—' : indicador.valor}
+                    {cargando || (error && !agenda.data) ? '—' : indicador.valor}
                   </strong>
                 </div>
               </article>
@@ -180,7 +156,7 @@ function DoctorInicioPage() {
             <div className="doctor-next-patient">
               {cargando ? (
                 <strong>Consultando agenda...</strong>
-              ) : error ? (
+              ) : error && !agenda.data ? (
                 <strong>Información no disponible</strong>
               ) : proximaCita ? (
                 <>

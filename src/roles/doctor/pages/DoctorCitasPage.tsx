@@ -1,4 +1,7 @@
-import { useEffect, useState } from 'react'
+import DialogoModal from '../../../ui/DialogoModal'
+import { useHoraActual } from '../../../ui/useHoraActual'
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import {
   CalendarDays, Check, CheckCircle2,
   Clock3, MapPin, UserRound, X, XCircle,
@@ -7,6 +10,7 @@ import {
 import DoctorLayout from '../components/DoctorLayout'
 import {
   doctorService,
+  opcionesCitasDoctor,
   obtenerInicioCita,
   puedeRegistrarResultado,
   formatearHoraDoctor,
@@ -23,42 +27,18 @@ import { formatearFecha } from '../../../services/clienteService'
 import '../styles/DoctorPages.css'
 
 function DoctorCitasPage() {
+  const horaActual = useHoraActual()
   const [filtro, setFiltro] = useState<'PROXIMAS' | 'HISTORIAL'>('PROXIMAS')
-  const [citas, setCitas] = useState<CitaDoctor[]>([])
+  const consulta = useQuery(opcionesCitasDoctor())
+  const citas = consulta.data?.citas ?? []
+  const cargando = consulta.isPending
+  const error = consulta.error?.message
   const [citaSeleccionada, setCitaSeleccionada] = useState<CitaDoctor | null>(null)
   const [resultadoPendiente, setResultadoPendiente] = useState<ResultadoAtencion | null>(null)
 
-  const [cargando, setCargando] = useState(true)
   const [procesando, setProcesando] = useState(false)
-  const [error, setError] = useState('')
   const [errorModal, setErrorModal] = useState('')
   const [mensaje, setMensaje] = useState('')
-  const [revision, setRevision] = useState(0)
-
-  useEffect(() => {
-    let vigente = true
-
-    setCargando(true)
-    setError('')
-
-    doctorService.consultarCitas()
-      .then(respuesta => {
-        if (vigente) setCitas(respuesta.citas)
-      })
-      .catch(e => {
-        if (vigente) {
-          setError(e instanceof Error
-            ? e.message
-            : 'No se pudieron consultar las citas.')
-        }
-      })
-      .finally(() => {
-        if (vigente) setCargando(false)
-      })
-
-    return () => { vigente = false }
-  }, [revision])
-
   function abrirDetalle(cita: CitaDoctor) {
     setCitaSeleccionada(cita)
     setResultadoPendiente(null)
@@ -92,14 +72,7 @@ function DoctorCitasPage() {
         resultadoPendiente
       )
 
-      const idCita = citaSeleccionada.id_cita
       const nuevoEstado = resultadoPendiente
-
-      setCitas(actual => actual.map(cita =>
-        cita.id_cita === idCita
-          ? { ...cita, estado: nuevoEstado }
-          : cita
-      ))
 
       setMensaje(
         nuevoEstado === 'ATENDIDA'
@@ -110,7 +83,6 @@ function DoctorCitasPage() {
       setCitaSeleccionada(null)
       setResultadoPendiente(null)
       setFiltro('HISTORIAL')
-      setRevision(actual => actual + 1)
 
     } catch (e) {
       setErrorModal(e instanceof Error
@@ -201,14 +173,14 @@ function DoctorCitasPage() {
               <button
                 type="button"
                 className="doctor-view-button"
-                onClick={() => setRevision(actual => actual + 1)}
+                onClick={() => void consulta.refetch({ cancelRefetch: false })}
               >
                 Intentar nuevamente
               </button>
             </div>
           )}
 
-          {!cargando && !error && (
+          {!cargando && (!error || consulta.data) && (
             <div className="doctor-citas-list">
 
               {citasFiltradas.map(cita => (
@@ -275,13 +247,12 @@ function DoctorCitasPage() {
         </section>
 
         {citaSeleccionada && (
-          <div className="doctor-modal-backdrop">
-            <section
-              className="doctor-modal"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="doctor-detalle-titulo"
-            >
+          <DialogoModal
+            className="doctor-modal"
+            tituloId="doctor-detalle-titulo"
+            alCerrar={cerrarDetalle}
+            ocupado={procesando}
+          >
 
               <div className="doctor-modal-heading">
                 <div>
@@ -329,13 +300,13 @@ function DoctorCitasPage() {
                     <span>Registrar atención</span>
 
                     <p>
-                      {puedeRegistrarResultado(citaSeleccionada)
+                      {puedeRegistrarResultado(citaSeleccionada, horaActual)
                         ? 'Selecciona el resultado de esta cita.'
                         : 'Podrás registrar el resultado desde la hora programada.'}
                     </p>
                   </div>
 
-                  {!puedeRegistrarResultado(citaSeleccionada) ? (
+                  {!puedeRegistrarResultado(citaSeleccionada, horaActual) ? (
                     <div className="doctor-history-notice">
                       <Clock3 size={17} />
                       La cita todavía no ha comenzado.
@@ -435,8 +406,7 @@ function DoctorCitasPage() {
                 </div>
               )}
 
-            </section>
-          </div>
+          </DialogoModal>
         )}
 
       </div>
